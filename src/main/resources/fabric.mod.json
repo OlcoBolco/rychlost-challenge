@@ -1,0 +1,19 @@
+{
+	"schemaVersion": 1,
+	"id": "rychlost",
+	"version": "${version}",
+	"name": "Rychlost Challenge",
+	"description": "Minecraft, ale každou minutu jsem rychlejší. Každou minutu dostaneš vyšší efekt Speed.",
+	"authors": ["OlcaBolco"],
+	"license": "All-Rights-Reserved",
+	"environment": "*",
+	"entrypoints": {
+		"main": ["cz.olcabolco.rychlost.RychlostMod"]
+	},
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}
