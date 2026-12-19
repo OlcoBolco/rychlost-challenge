@@ -101,6 +101,11 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-of
 #tbar{height:100%;width:100%;background:var(--sun);border-radius:99px;transition:width .2s linear}
 #tbar.low{background:var(--pink)}
 #tnum{font-weight:700;min-width:3em;text-align:end}
+.slots{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.slot{background:rgba(255,255,255,.08);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.slot .st b{display:block;overflow-wrap:anywhere}.slot small{color:#aebbd0;font-size:14px}
+.sb{display:flex;gap:8px}.sb button{flex:1;min-width:0}.btn.sm{min-height:48px;font-size:16px;box-shadow:0 3px 0 #b8323f}
+.ghost.warn{background:#ffb3ba;color:#5a0e17}
 </style>
 </head>
 <body>
@@ -122,7 +127,34 @@ const fy=y=>y<0?`${-y} př. n. l.`:String(y);
 const pts=d=>Math.round(100*Math.exp(-d/25));
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
 let rec={avg:0,streak:0};try{rec=JSON.parse(localStorage.getItem('kdy-rek'))||rec}catch(e){}
-const save=()=>{try{localStorage.setItem('kdy-hra',JSON.stringify(S))}catch(e){}};
+const KEYS=['kind','deck','cur','log','n','tot','streak','top','bc','input','shown','last','endedAt','mp','deadline','cats','limit'];
+const pick=o=>JSON.parse(JSON.stringify(Object.fromEntries(KEYS.map(k=>[k,o[k]??null]))));
+const slot=id=>S.games.find(g=>g.id===id);
+const save=()=>{
+  if(S.active){const g=slot(S.active);if(g)Object.assign(g,pick(S),{upd:Date.now()})}
+  try{localStorage.setItem('kdy-hra',JSON.stringify(S))}catch(e){}
+};
+const open=kind=>{const id=Date.now();S.games.push({id,upd:id,kind});S.active=id;S.kind=kind};
+const drop=()=>{S.games=S.games.filter(g=>g.id!==S.active);S.active=null};
+function resume(id){
+  const g=slot(id);if(!g)return;
+  S.deadline=null;if(S.active)save();
+  Object.assign(S,pick(g));S.active=id;S.delAsk=null;
+  S.screen=g.kind==='multi'?'mplay':'play';
+  if(!(g.kind==='multi'?S.mp.shown:S.shown))setDeadline();
+  save();render();
+}
+const when=t=>{const d=new Date(t),n=new Date(),hm=d.toLocaleTimeString('cs-CZ',{hour:'2-digit',minute:'2-digit'});
+  return d.toDateString()===n.toDateString()?'dnes '+hm:d.toLocaleDateString('cs-CZ',{day:'numeric',month:'numeric'})+' '+hm};
+function gameRow(g){
+  let t,sub;
+  if(g.kind==='multi'){const m=g.mp,o=order(m),lead=o[0];
+    t=m.names.map(esc).join(', ');sub=`kolo ${m.round+(m.shown?0:1)} · vede ${esc(m.names[lead])} (${m.tot[lead]} b.)`}
+  else{t='Sám';sub=`${g.n} ${g.n===1?'karta':g.n>1&&g.n<5?'karty':'karet'} · ${g.tot} b.`}
+  const ask=S.delAsk===g.id;
+  return `<li class="slot"><div class="st"><b>${g.kind==='multi'?'👥 ':'🙂 '}${t}</b><small>${sub} · ${when(g.upd)}</small></div>
+  <div class="sb"><button class="btn sm" data-res="${g.id}">Pokračovat</button><button class="ghost${ask?' warn':''}" data-del="${g.id}">${ask?'Opravdu smazat?':'Smazat'}</button></div></li>`;
+}
 let S;
 
 const catTag=c=>`<span class="cat" style="background:${CAT[c][1]}">${IC[c]}${CAT[c][0]}</span>`;
@@ -150,7 +182,7 @@ function arm(){
 const timer=()=>S.deadline?`<div class="timer" role="timer"><div class="tr"><div id="tbar"></div></div><span id="tnum"></span></div>`:'';
 
 function newGame(){
-  Object.assign(S,{screen:'play',deck:[],cur:null,log:[],n:0,tot:0,streak:0,top:0,bc:false,input:'',shown:false,last:null,endedAt:null});
+  open('solo');Object.assign(S,{screen:'play',deck:[],cur:null,log:[],n:0,tot:0,streak:0,top:0,bc:false,input:'',shown:false,last:null,endedAt:null});
   S.cur=draw();setDeadline();save();render();
 }
 function submit(timeout){
@@ -169,12 +201,12 @@ function finish(){
   S.screen='end';S.avg=S.n?Math.round(S.tot/S.n):0;S.newAvg=S.n>=10&&S.avg>rec.avg;S.newStreak=S.top>rec.streak;
   if(S.newAvg)rec.avg=S.avg;if(S.newStreak)rec.streak=S.top;
   try{localStorage.setItem('kdy-rek',JSON.stringify(rec))}catch(e){}
-  S.deadline=null;save();render();
+  S.deadline=null;drop();save();render();
 }
 
 function mNew(){
   const names=S.names.slice(0,S.np).map((n,i)=>String(n||'').trim()||`Hráč ${i+1}`);
-  Object.assign(S,{screen:'mplay',deck:[],cur:null,mp:{names,tot:names.map(()=>0),g:names.map(()=>({v:'',bc:false})),last:null,round:0,shown:false,err:'',ended:false}});
+  open('multi');Object.assign(S,{screen:'mplay',deck:[],cur:null,mp:{names,tot:names.map(()=>0),g:names.map(()=>({v:'',bc:false})),last:null,round:0,shown:false,err:'',ended:false}});
   S.cur=draw();setDeadline();save();render();
 }
 function mSubmit(timeout){
@@ -189,30 +221,31 @@ function mSubmit(timeout){
 function mNext(){
   const m=S.mp;S.cur=draw();m.g=m.names.map(()=>({v:'',bc:false}));m.last=null;m.shown=false;setDeadline();save();render();
 }
+const off=d=>d===0?'přesně!':`vedle o ${d} ${d===1?'rok':d<5?'roky':'let'}`;
 const order=m=>m.names.map((_,i)=>i).sort((a,b)=>m.tot[b]-m.tot[a]);
 function board(m,round){
   let rank=0,prev=null;
   return `<ol class="board">${order(m).map((i,k)=>{
     if(m.tot[i]!==prev){rank=k+1;prev=m.tot[i]}
     const l=round&&m.last?m.last[i]:null;
-    return `<li class="${rank===1?'lead1':''}"><span class="rk">${rank}.</span><span class="nm">${esc(m.names[i])}${l?`<small>${l.g==null?'bez tipu':'tip '+fy(l.g)}</small>`:''}</span><span class="rp">${l?'+'+l.p:''}</span><b>${m.tot[i]}</b></li>`}).join('')}</ol>`;
+    return `<li class="${rank===1?'lead1':''}"><span class="rk">${rank}.</span><span class="nm">${esc(m.names[i])}${l?`<small>${l.g==null?'bez tipu':'tip '+fy(l.g)+' · '+off(Math.abs(l.g-CARDS[S.cur].y))}</small>`:''}</span><span class="rp">${l?'+'+l.p:''}</span><b>${m.tot[i]}</b></li>`}).join('')}</ol>`;
 }
 
 const recLine=()=>rec.avg||rec.streak?`<p class="muted" style="text-align:center;margin:0">Rekordy: průměr <b style="color:#fff">${rec.avg}</b> b. na kartu · série <b style="color:#fff">${rec.streak}</b> tipů za 50+ bodů</p>`:'';
 
 function menu(){
   const ex=[CARDS[47],CARDS[65],CARDS[87]],multi=S.mode==='multi';
-  const going=S.cur!=null&&S.n>0&&S.endedAt!==S.n&&S.screen!=='mplay',mgoing=S.mp&&S.mp.round>0&&!S.mp.ended;
+  const gs=S.games.slice().sort((a,b)=>b.upd-a.upd);
   return `<div class="hero">
   <div><h1>Kdy to bylo?</h1><p class="lead">Přečti si událost a tipni rok. Přesná trefa dá 100 bodů, čím víc vedle, tím míň. Karty jdou donekonečna – ${CARDS.length} událostí.</p></div>
-  <div class="fan" aria-hidden="true">${ex.map((c,k)=>`<div class="card" style="transform:rotate(${(k-1)*9}deg) translateX(${(k-1)*30}%);z-index:${k===1?2:1}">${catTag(c.c)}<div class="ev">${esc(c.t)}</div><div class="yr">${k===1?'?':fy(c.y)}</div></div>`).join('')}</div>
+  ${gs.length?'':`<div class="fan" aria-hidden="true">${ex.map((c,k)=>`<div class="card" style="transform:rotate(${(k-1)*9}deg) translateX(${(k-1)*30}%);z-index:${k===1?2:1}">${catTag(c.c)}<div class="ev">${esc(c.t)}</div><div class="yr">${k===1?'?':fy(c.y)}</div></div>`).join('')}</div>`}
+  ${gs.length?`<div><h2 class="bh">Rozehrané hry</h2><ul class="slots">${gs.map(gameRow).join('')}</ul></div><h2 class="bh">Nová hra</h2>`:''}
   <div class="seg" role="group" aria-label="Režim"><button data-mode="solo" class="${multi?'':'on'}">Sám</button><button data-mode="multi" class="${multi?'on':''}">Více hráčů</button></div>
   ${multi?`<div><p class="lbl">Počet hráčů</p><div class="step"><button data-np="-1" aria-label="Méně hráčů">−</button><span>${hr(S.np)}</span><button data-np="1" aria-label="Více hráčů">+</button></div></div>
   <div><p class="lbl">Jména</p><div class="names">${S.names.slice(0,S.np).map((n,i)=>`<input id="n${i}" data-n="${i}" value="${esc(n)}" maxlength="16" aria-label="Jméno hráče ${i+1}" placeholder="Hráč ${i+1}">`).join('')}</div></div>`:''}
   <div><p class="lbl">Čas na tip</p><div class="chips">${LIMITS.map(l=>`<button data-lim="${l}" class="${S.limit===l?'on':''}" aria-pressed="${S.limit===l}">${l?l+' s':'Bez limitu'}</button>`).join('')}</div></div>
   <div><p class="lbl">Témata</p><div class="chips">${Object.keys(CAT).map(k=>`<button data-cat="${k}" class="${S.cats.includes(k)?'on':''}" aria-pressed="${S.cats.includes(k)}">${IC[k]}${CAT[k][0]}</button>`).join('')}</div></div>
-  ${multi?(mgoing?`<button class="btn" id="mcont">Pokračovat · kolo ${S.mp.round+1}</button><button class="ghost" id="mgo">Nová hra</button>`:`<button class="btn" id="mgo">Hrát</button>`)
-   :(going?`<button class="btn" id="cont">Pokračovat · ${S.n} karet, ${S.tot} b.</button><button class="ghost" id="go">Nová hra</button>`:`<button class="btn" id="go">Hrát</button>`)}
+  <button class="btn" id="${multi?'mgo':'go'}">${gs.length?'Začít novou hru':'Hrát'}</button>
   ${multi?'':recLine()}
   </div>`;
 }
@@ -292,16 +325,19 @@ app.addEventListener('click',e=>{
   if(d.lim!=null){S.limit=+d.lim;save();render();return}
   if(d.bc!=null){S.bc=d.bc==='1';render();return}
   if(d.pbc!=null){const g=S.mp.g[+d.pbc];g.bc=!g.bc;save();render();return}
+  if(d.res){resume(+d.res);return}
+  if(d.del){const id=+d.del;if(S.delAsk!==id){S.delAsk=id;render();return}S.games=S.games.filter(g=>g.id!==id);if(S.active===id)S.active=null;S.delAsk=null;save();render();return}
+  if(S.delAsk){S.delAsk=null}
   const id=b.id;
   if(id==='go')newGame();
-  else if(id==='cont'){S.screen='play';if(!S.shown)setDeadline();render()}
   else if(id==='stop'){S.endedAt=S.n;finish()}
   else if(id==='next')next();
   else if(id==='mgo')mNew();
-  else if(id==='mcont'){S.screen='mplay';if(!S.mp.shown)setDeadline();render()}
   else if(id==='mnext')mNext();
-  else if(id==='mstop'){S.mp.ended=true;S.screen='mend';S.deadline=null;save();render()}
-  else if(id==='home'){S.screen='menu';S.deadline=null;save();render()}
+  else if(id==='mstop'){S.mp.ended=true;S.screen='mend';S.deadline=null;drop();save();render()}
+  else if(id==='home'){S.screen='menu';S.deadline=null;
+    if(S.active&&(S.kind==='multi'?S.mp.round===0&&!S.mp.shown:S.n===0&&!S.shown))drop();
+    save();S.active=null;render()}
 });
 app.addEventListener('input',e=>{
   const t=e.target,d=t.dataset;
@@ -325,6 +361,13 @@ function start(d){if(!(d&&d.screen)){try{d=JSON.parse(localStorage.getItem('kdy-
   S=d&&d.screen&&d.cats?d:{screen:'menu',cats:['s','c','v','k']};
   S.mode=S.mode||'solo';S.np=S.np||2;S.limit=S.limit||0;
   S.names=S.names||[];for(let i=0;i<8;i++)if(S.names[i]==null)S.names[i]=`Hráč ${i+1}`;
+  if(!S.games){S.games=[];
+    const solo=S.cur!=null&&S.n>0&&S.endedAt!==S.n,multi=S.mp&&S.mp.round>0&&!S.mp.ended;
+    const kind=(S.screen==='mplay'||!solo)&&multi?'multi':solo?'solo':null;
+    if(kind){S.deadline=null;open(kind);save()}
+  }
+  if(!(S.active&&slot(S.active))){S.active=null;if(S.screen!=='end'&&S.screen!=='mend')S.screen='menu'}
+  S.delAsk=null;
   if(S.screen==='play'&&(S.cur==null||!CARDS[S.cur]))S.screen='menu';
   if(S.screen==='mplay'&&(!S.mp||S.cur==null||!CARDS[S.cur]))S.screen='menu';
   if(S.screen==='end'||S.screen==='mend')S.screen='menu';
