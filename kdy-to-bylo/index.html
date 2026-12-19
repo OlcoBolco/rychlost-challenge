@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Kdy to bylo?</title>
-<meta name="claude:search" content="Mobilní kvízová hra s kartami: ukáže se historická událost, vynález nebo kulturní moment a hráč tipuje rok, kdy se stal. Čím přesnější tip, tím víc bodů; karty jdou donekonečna a hra si pamatuje rozehranou hru i rekordy. Papírové karty na tmavě modrém stole, podobné hrám na hádání letopočtů.">
+<meta name="claude:search" content="Mobilní kvízová hra s kartami: ukáže se historická událost, vynález nebo kulturní moment a hráč tipuje rok, kdy se stal. Po každém tipu se ukáže krátké vysvětlení události. Čím přesnější tip, tím víc bodů; karty jdou donekonečna a hra si pamatuje rozehranou hru i rekordy. Papírové karty na tmavě modrém stole, podobné hrám na hádání letopočtů.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -40,9 +40,12 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-of
 .era button{min-height:56px;padding:0 12px;background:none;color:#cfd8e6;font-weight:600;border-radius:12px;font-size:15px}
 .era button.on{background:#fff;color:var(--ink)}
 .res{text-align:center}
-.res .yr{font-size:64px;color:var(--sun)}
+.res .yr{font-size:52px;color:var(--sun)}
+.card.sm{padding:16px 20px}.card.sm .ev{font-size:20px;margin:10px 0 0}
+.play:has(.res){gap:12px}
 .res .pts{font-size:22px;font-weight:700}
 .res p{margin:4px 0;color:#cfd8e6}
+.res .why{margin:14px 0 0;background:rgba(255,255,255,.08);border-radius:14px;padding:12px 16px;color:#fff;font-size:16px;text-align:start;border-inline-start:4px solid var(--sun)}
 .line{position:relative;height:46px;margin:6px 6px 0}
 .line:before{content:"";position:absolute;left:0;right:0;top:22px;height:2px;background:rgba(255,255,255,.25)}
 .mk{position:absolute;top:10px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;font-size:13px;font-weight:700;white-space:nowrap}
@@ -72,73 +75,17 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-of
 </head>
 <body>
 <main id="app"><h1>Kdy to bylo?</h1></main>
+<script src="udalosti.js"></script>
 <script>
 {
-const D=[
-[-2560,'s','Dokončena Velká pyramida v Gíze (přibližně)'],[-776,'k','Konají se první doložené olympijské hry ve starověkém Řecku'],[-753,'s','Podle pověsti je založen Řím'],[-490,'s','Bitva u Marathónu'],[-323,'s','Umírá Alexandr Veliký'],[-44,'s','Zavraždění Julia Caesara'],
-[79,'s','Výbuch Vesuvu zničí Pompeje'],[105,'v','Cchaj Lun v Číně zdokonalí výrobu papíru'],[476,'s','Zánik Západořímské říše'],[800,'s','Karel Veliký korunován císařem'],[863,'c','Cyril a Metoděj přicházejí na Velkou Moravu'],[935,'c','Zavraždění knížete Václava ve Staré Boleslavi'],
-[1066,'s','Bitva u Hastingsu'],[1085,'c','Vratislav II. se stává prvním českým králem'],[1215,'s','V Anglii je vydána Magna charta'],[1348,'c','Karel IV. zakládá pražskou univerzitu'],[1357,'c','Položen základní kámen Karlova mostu'],[1410,'c','Sestrojen pražský orloj'],
-[1415,'c','Jan Hus je upálen v Kostnici'],[1453,'s','Osmané dobývají Konstantinopol'],[1492,'s','Kolumbus doplouvá do Ameriky'],[1512,'k','Michelangelo dokončuje fresky na stropě Sixtinské kaple'],[1517,'s','Luther zveřejňuje 95 tezí'],[1543,'v','Koperník vydává spis o obíhání Země kolem Slunce'],
-[1564,'k','Narodil se William Shakespeare'],[1610,'v','Galileo dalekohledem objevuje měsíce Jupiteru'],[1618,'c','Druhá pražská defenestrace'],[1620,'c','Bitva na Bílé hoře'],[1621,'c','Poprava 27 českých pánů na Staroměstském náměstí'],[1648,'s','Vestfálský mír ukončuje třicetiletou válku'],
-[1687,'v','Newton vydává Principia s gravitačním zákonem'],[1754,'v','Prokop Diviš staví svůj „povětrnostní stroj“ – hromosvod'],[1769,'v','James Watt patentuje vylepšený parní stroj'],[1776,'s','Vyhlášena nezávislost USA'],[1781,'c','Josef II. ruší nevolnictví'],[1787,'k','V Praze má premiéru Mozartův Don Giovanni'],
-[1789,'s','Dobytí Bastily'],[1805,'c','Bitva u Slavkova'],[1815,'s','Bitva u Waterloo'],[1827,'v','Josef Ressel patentuje lodní šroub'],[1830,'v','Zahájen provoz železnice Liverpool–Manchester'],[1836,'k','Vychází Máchův Máj'],
-[1844,'v','Morse posílá první telegrafní zprávu na dálku'],[1855,'k','Vychází Babička Boženy Němcové'],[1859,'v','Darwin vydává O původu druhů'],[1861,'s','Začíná americká občanská válka'],[1866,'v','Mendel publikuje pokusy s křížením hrachu'],[1868,'c','Položen základní kámen Národního divadla'],
-[1869,'s','Otevřen Suezský průplav'],[1876,'v','Bell patentuje telefon'],[1879,'v','Edison předvádí žárovku'],[1885,'v','Pasteur poprvé očkuje člověka proti vzteklině'],[1886,'v','Benz patentuje automobil'],[1886,'k','Odhalena Socha svobody v New Yorku'],
-[1889,'k','Dokončena Eiffelova věž'],[1891,'c','Otevřena rozhledna na Petříně'],[1893,'k','Premiéra Dvořákovy symfonie Z Nového světa'],[1895,'v','Röntgen objevuje paprsky X'],[1895,'k','Bratři Lumièrové pořádají první veřejné promítání filmu'],[1896,'k','První novodobé olympijské hry v Aténách'],
-[1903,'v','První motorový let bratří Wrightů'],[1905,'v','Einstein publikuje speciální teorii relativity'],[1912,'s','Potopení Titanicu'],[1914,'s','Atentát v Sarajevu'],[1917,'s','Říjnová revoluce v Rusku'],[1918,'c','Vzniká Československo'],
-[1920,'k','Karel Čapek píše R.U.R. – rodí se slovo robot'],[1921,'k','Vychází první díl Haškova Švejka'],[1926,'v','Baird veřejně předvádí televizi'],[1928,'v','Fleming objevuje penicilin'],[1930,'k','První mistrovství světa ve fotbale v Uruguayi'],[1937,'k','Premiéra Disneyho Sněhurky – prvního celovečerního kresleného filmu'],
-[1938,'c','Mnichovská dohoda'],[1939,'s','Začíná druhá světová válka'],[1942,'c','Atentát na Heydricha'],[1944,'s','Vylodění spojenců v Normandii'],[1945,'s','Konec druhé světové války v Evropě'],[1948,'c','Komunistický převrat v Československu'],
-[1952,'k','Emil Zátopek vyhrává tři zlata v Helsinkách'],[1953,'v','Watson a Crick popisují strukturu DNA'],[1957,'v','Vypuštěn Sputnik 1'],[1957,'k','Vzniká první film s Krtečkem'],[1959,'v','Jaroslav Heyrovský dostává Nobelovu cenu za polarografii'],[1961,'v','Gagarin letí jako první člověk do vesmíru'],
-[1961,'v','Otto Wichterle vyrábí první měkké kontaktní čočky'],[1963,'k','Beatles vydávají první album'],[1965,'k','Poprvé se vysílá Večerníček'],[1968,'c','Vojska Varšavské smlouvy obsazují Československo'],[1968,'k','Věra Čáslavská vyhrává čtyři zlata v Mexiku'],[1969,'v','Člověk poprvé přistává na Měsíci'],
-[1971,'v','Odeslán první e-mail'],[1976,'k','Formanův Přelet nad kukaččím hnízdem vyhrává Oscara za nejlepší film'],[1978,'k','Martina Navrátilová poprvé vyhrává Wimbledon'],[1984,'k','Alexej Pajitnov vytváří Tetris'],[1989,'s','Pád Berlínské zdi'],[1989,'c','Sametová revoluce'],
-[1990,'v','Vypuštěn Hubbleův vesmírný dalekohled'],[1991,'v','Zveřejněna první webová stránka'],[1993,'c','Vzniká samostatná Česká republika'],[1996,'v','Narodila se klonovaná ovce Dolly'],[1997,'k','Vychází první kniha o Harrym Potterovi'],[1998,'k','Čeští hokejisté vyhrávají olympiádu v Naganu'],
-[1999,'c','Česko vstupuje do NATO'],[2001,'s','Teroristické útoky 11. září'],[2002,'s','Do oběhu se dostávají eurobankovky a mince'],[2004,'c','Česko vstupuje do Evropské unie'],[2004,'v','Založen Facebook'],[2007,'v','Představen první iPhone'],
-[2009,'v','Vytěžen první blok bitcoinu'],[2012,'v','Oznámen objev Higgsova bosonu'],[2020,'s','WHO vyhlašuje pandemii covidu-19'],[2022,'v','Zveřejněn ChatGPT'],
-[-3100,'s','Sjednocení Horního a Dolního Egypta (přibližně)'],[-1754,'s','Vzniká Chammurapiho zákoník (přibližně)'],[-1279,'s','Ramesse II. usedá na egyptský trůn'],[-509,'s','Podle tradice vzniká Římská republika'],[-480,'s','Bitva u Thermopyl'],[-240,'v','Eratosthenés měří obvod Země (přibližně)'],
-[-221,'s','Čchin Š\'-chuang-ti sjednocuje Čínu'],[-216,'s','Hannibal poráží Římany u Kann'],[-27,'s','Augustus se stává prvním římským císařem'],[64,'s','Velký požár Říma za vlády Nerona'],[313,'s','Milánský edikt povoluje křesťanství'],[330,'s','Konstantinopol se stává hlavním městem říše'],
-[410,'s','Vizigóti vyplení Řím'],[622,'s','Mohamedův odchod z Mekky do Medíny (hidžra)'],[732,'s','Bitva u Poitiers zastaví postup Arabů'],[793,'s','Vikingové přepadají klášter Lindisfarne'],[988,'s','Kníže Vladimír přijímá křest a pokřesťanšťuje Rus (přibližně)'],[1054,'s','Velké schizma rozděluje církev na západní a východní'],
-[1096,'s','Začíná první křížová výprava'],[1206,'s','Čingischán se stává vládcem Mongolů'],[1271,'s','Marco Polo vyráží na cestu do Číny'],[1337,'s','Začíná stoletá válka'],[1347,'s','Morová epidemie (černá smrt) dorazí do Evropy'],[1431,'s','Johanka z Arku je upálena'],
-[1498,'s','Vasco da Gama doplouvá do Indie'],[1519,'s','Cortés přistává v Mexiku'],[1521,'s','Padá aztécký Tenochtitlán'],[1588,'s','Porážka španělské Armady'],[1607,'s','Založen Jamestown, první trvalá anglická osada v Americe'],[1620,'s','Loď Mayflower připlouvá do Ameriky'],
-[1666,'s','Velký požár Londýna'],[1683,'s','Turci neúspěšně obléhají Vídeň'],[1707,'s','Anglie a Skotsko se spojují ve Velkou Británii'],[1755,'s','Zemětřesení zničí Lisabon'],[1804,'s','Napoleon se korunuje císařem'],[1812,'s','Napoleonovo tažení do Ruska'],
-[1848,'s','Marx a Engels vydávají Komunistický manifest'],[1865,'s','Atentát na Abrahama Lincolna'],[1871,'s','Sjednocení Německa'],[1911,'s','Amundsen dosahuje jižního pólu'],[1919,'s','Podepsána Versailleská smlouva'],[1929,'s','Krach na newyorské burze'],
-[1933,'s','Hitler se stává německým kancléřem'],[1941,'s','Japonský útok na Pearl Harbor'],[1945,'s','Atomová bomba zničí Hirošimu'],[1947,'s','Indie získává nezávislost'],[1948,'s','Vzniká stát Izrael'],[1949,'s','Vzniká NATO'],
-[1949,'s','Mao Ce-tung vyhlašuje Čínskou lidovou republiku'],[1950,'s','Začíná korejská válka'],[1955,'s','Vzniká Varšavská smlouva'],[1956,'s','Maďarské povstání'],[1957,'s','Podepsány Římské smlouvy – základ dnešní EU'],[1961,'s','Začíná stavba Berlínské zdi'],
-[1962,'s','Karibská krize'],[1963,'s','Atentát na Johna F. Kennedyho'],[1975,'s','Pád Saigonu ukončuje válku ve Vietnamu'],[1979,'s','Islámská revoluce v Íránu'],[1986,'s','Havárie jaderné elektrárny v Černobylu'],[1990,'s','Znovusjednocení Německa'],
-[1991,'s','Rozpad Sovětského svazu'],[1994,'s','Nelson Mandela se stává prezidentem JAR'],[1994,'v','Otevřen tunel pod Lamanšským průlivem'],[1999,'s','Euro se zavádí v bezhotovostním styku'],[2004,'s','Tsunami v Indickém oceánu'],[2008,'s','Krach banky Lehman Brothers spouští finanční krizi'],
-[2011,'s','Havárie jaderné elektrárny Fukušima'],[2016,'s','Britové v referendu hlasují pro brexit'],[2022,'s','Rusko zahajuje plnou invazi na Ukrajinu'],
-[1212,'c','Zlatá bula sicilská potvrzuje dědičnost královského titulu'],[1306,'c','Zavražděním Václava III. vymírají Přemyslovci po meči'],[1310,'c','Jan Lucemburský získává český trůn'],[1344,'c','Založena katedrála sv. Víta a pražské arcibiskupství'],[1346,'c','Jan Lucemburský padá v bitvě u Kresčaku'],[1355,'c','Karel IV. je korunován římským císařem'],
-[1419,'c','První pražská defenestrace'],[1420,'c','Bitva na Vítkově'],[1434,'c','Bitva u Lipan'],[1458,'c','Jiří z Poděbrad zvolen českým králem'],[1526,'c','Na český trůn nastupují Habsburkové'],[1583,'c','Rudolf II. přesídlí s dvorem do Prahy'],
-[1592,'c','Narodil se Jan Amos Komenský'],[1609,'c','Rudolfův majestát zaručuje náboženskou svobodu'],[1740,'c','Marie Terezie nastupuje na trůn'],[1774,'c','Zavedena povinná školní docházka'],[1784,'c','Čtyři pražská města se spojují v jedno'],[1834,'c','Poprvé zazní píseň Kde domov můj'],
-[1845,'c','Do Prahy přijíždí první vlak'],[1848,'c','V Praze zasedá Slovanský sjezd'],[1862,'c','Založen Sokol'],[1882,'c','Pražská univerzita se dělí na českou a německou'],[1891,'c','V Praze se koná Jubilejní zemská výstava'],[1907,'c','V Rakousku volí poprvé všichni muži (všeobecné volební právo)'],
-[1920,'c','Přijata první československá ústava'],[1935,'c','Edvard Beneš se stává prezidentem'],[1937,'c','Umírá T. G. Masaryk'],[1939,'c','Vzniká Protektorát Čechy a Morava'],[1945,'c','Pražské povstání'],[1950,'c','Politický proces s Miladou Horákovou'],
-[1953,'c','Měnová reforma připraví lidi o úspory'],[1960,'c','Československo mění název na ČSSR'],[1969,'c','Jan Palach se upaluje na Václavském náměstí'],[1974,'c','V Praze se otevírá metro'],[1977,'c','Vzniká Charta 77'],[1978,'c','Vladimír Remek letí jako první Čechoslovák do vesmíru'],
-[2002,'c','Ničivé povodně zaplavují Prahu'],[2007,'c','Česko vstupuje do schengenského prostoru'],[2013,'c','První přímá volba prezidenta'],
-[1450,'v','Gutenberg začíná tisknout pohyblivými literami (přibližně)'],[1609,'v','Kepler publikuje první zákony pohybu planet'],[1628,'v','Harvey popisuje krevní oběh'],[1676,'v','Rømer poprvé odhaduje rychlost světla'],[1714,'v','Fahrenheit sestrojuje rtuťový teploměr'],[1742,'v','Celsius navrhuje svou teplotní stupnici'],
-[1752,'v','Franklin pouští draka do bouřky'],[1783,'v','Bratři Montgolfierové vzlétají horkovzdušným balonem'],[1796,'v','Jenner poprvé očkuje proti pravým neštovicím'],[1800,'v','Volta sestrojuje první baterii'],[1804,'v','Trevithick staví první parní lokomotivu na kolejích'],[1816,'v','Laennec vynalézá stetoskop'],
-[1831,'v','Faraday objevuje elektromagnetickou indukci'],[1846,'v','Objevena planeta Neptun'],[1867,'v','Alfred Nobel patentuje dynamit'],[1869,'v','Mendělejev sestavuje periodickou tabulku'],[1877,'v','Edison vynalézá fonograf'],[1898,'v','Manželé Curieovi objevují polonium a radium'],
-[1900,'v','Max Planck přichází s myšlenkou kvanta'],[1901,'v','Uděleny první Nobelovy ceny'],[1908,'v','Ford začíná vyrábět Model T'],[1913,'v','Bohr představuje model atomu'],[1915,'v','Einstein dokončuje obecnou teorii relativity'],[1929,'v','Hubble zjišťuje, že se vesmír rozpíná'],
-[1930,'v','Objeven Pluto'],[1938,'v','Objeveno štěpení uranu'],[1946,'v','Spuštěn počítač ENIAC'],[1947,'v','Vynalezen tranzistor'],[1963,'v','Valentina Těreškovová letí jako první žena do vesmíru'],[1965,'v','Leonov jako první vystupuje do volného vesmíru'],
-[1967,'v','První transplantace srdce'],[1971,'v','Intel uvádí první mikroprocesor'],[1973,'v','Uskutečněn první hovor z mobilního telefonu'],[1976,'v','Jobs a Wozniak zakládají Apple'],[1978,'v','Narodilo se první dítě ze zkumavky'],[1979,'v','Sony uvádí Walkman'],
-[1981,'v','První let raketoplánu'],[1986,'v','Havárie raketoplánu Challenger'],[1998,'v','Založen Google'],[1998,'v','Vypuštěn první modul Mezinárodní vesmírné stanice'],[2001,'v','Spuštěna Wikipedie'],[2005,'v','Spuštěn YouTube'],
-[2010,'v','Spuštěn Instagram'],[2012,'v','Rover Curiosity přistává na Marsu'],[2015,'v','Poprvé zachyceny gravitační vlny'],[2019,'v','Zveřejněn první snímek černé díry'],[2021,'v','Vypuštěn Vesmírný dalekohled Jamese Webba'],
-[1605,'k','Vychází první díl Dona Quijota'],[1642,'k','Rembrandt dokončuje Noční hlídku'],[1719,'k','Vychází Robinson Crusoe'],[1808,'k','Premiéra Beethovenovy 5. symfonie'],[1813,'k','Vychází Pýcha a předsudek'],[1818,'k','Vychází Frankenstein Mary Shelleyové'],
-[1824,'k','Premiéra Beethovenovy 9. symfonie s Ódou na radost'],[1862,'k','Vycházejí Hugovi Bídníci'],[1865,'k','Vychází Alenka v říši divů'],[1869,'k','Tolstoj dokončuje Vojnu a mír'],[1874,'k','V Paříži se koná první výstava impresionistů'],[1877,'k','Premiéra Čajkovského Labutího jezera'],
-[1889,'k','Van Gogh maluje Hvězdnou noc'],[1897,'k','Vychází Drákula'],[1903,'k','Jede se první Tour de France'],[1907,'k','Picasso maluje Avignonské slečny'],[1913,'k','Premiéra Stravinského Svěcení jara'],[1922,'k','Vychází Joyceův Odysseus'],
-[1924,'k','První zimní olympijské hry v Chamonix'],[1927,'k','Jazzový zpěvák – první celovečerní zvukový film'],[1928,'k','Mickey Mouse debutuje ve filmu Parník Willie'],[1929,'k','Poprvé se udělují Oscary'],[1936,'k','Jesse Owens vyhrává čtyři zlata v Berlíně'],[1939,'k','Premiéra filmu Jih proti Severu'],
-[1949,'k','Vychází Orwellův román 1984'],[1953,'k','Hillary a Tenzing vystupují na Mount Everest'],[1954,'k','Vychází první díl Pána prstenů'],[1955,'k','Otevírá se Disneyland'],[1962,'k','Do kin přichází první film s Jamesem Bondem'],[1966,'k','Obchod na korze získává Oscara'],
-[1966,'k','Anglie vyhrává mistrovství světa ve fotbale'],[1967,'k','Beatles vydávají Sgt. Pepper\'s Lonely Hearts Club Band'],[1969,'k','Koná se festival Woodstock'],[1972,'k','Mark Spitz vyhrává sedm zlatých v Mnichově'],[1973,'k','Premiéra filmu Tři oříšky pro Popelku'],[1975,'k','Do kin přicházejí Spielbergovy Čelisti'],
-[1976,'k','Československo vyhrává mistrovství Evropy ve fotbale – Panenkova penalta'],[1977,'k','Do kin přichází první Star Wars'],[1980,'k','Vychází hra Pac-Man'],[1981,'k','Začíná vysílat MTV'],[1982,'k','Michael Jackson vydává album Thriller'],[1984,'k','Jaroslav Seifert dostává Nobelovu cenu za literaturu'],
-[1984,'k','Ivan Lendl vyhrává svůj první grandslam'],[1985,'k','Formanův Amadeus získává Oscara za nejlepší film'],[1985,'k','Koná se koncert Live Aid'],[1985,'k','Vychází hra Super Mario Bros.'],[1993,'k','Do kin přichází Jurský park'],[1994,'k','V Japonsku vychází první PlayStation'],
-[1995,'k','Toy Story – první celovečerní film z počítače'],[1996,'k','Čeští fotbalisté získávají stříbro na mistrovství Evropy'],[1997,'k','Svěrákův Kolja získává Oscara'],[1997,'k','Do kin přichází Cameronův Titanic'],[2001,'k','Do kin přichází Pán prstenů: Společenstvo Prstenu'],[2008,'k','Usain Bolt zaběhne stovku za 9,69 s v Pekingu'],
-[2011,'k','Petra Kvitová vyhrává Wimbledon'],[2018,'k','Ester Ledecká vyhrává olympijské zlato na lyžích i na snowboardu']
-];
+const D=window.UDALOSTI||[];
 const IC={
 s:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>',
 c:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 21V9l3-2 3 2V5l2-2 2 2v4l3-2 3 2v12zM10 21v-5h4v5"/></svg>',
 v:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M7 15h10"/></svg>',
 k:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>'};
 const CAT={s:['Svět','#2f6fd6'],c:['Česko','#d23b4f'],v:['Věda a vynálezy','#16946b'],k:['Kultura a sport','#9a5bd0']};
-const CARDS=D.map(([y,c,t],id)=>({id,y,c,t}));
+const CARDS=D.map(([y,c,t,e],id)=>({id,y,c,t,e}));
 const app=document.getElementById('app');
 const esc=s=>String(s).replace(/[&<>"']/g,m=>'&#'+m.charCodeAt(0)+';');
 const fy=y=>y<0?`${-y} př. n. l.`:String(y);
@@ -202,13 +149,13 @@ function play(){
     body=`<div class="res pop"><p>Správně je</p><div class="yr">${fy(c.y)}</div>
       <div class="line" aria-hidden="true"><div class="mk t" style="left:${x(c.y)}%"><b></b></div><div class="mk g" style="left:${x(last.g)}%"><b></b><span>tvůj tip ${fy(last.g)}</span></div></div>
       <p class="pts" style="margin-top:18px">${msg} <span style="color:var(--sun)">+${last.p}</span></p>
-      <p>${d===0?'Trefa na rok.':`Vedle o ${d} ${d===1?'rok':d<5?'roky':'let'}.`}${S.streak>1?` Série ${S.streak} 🔥`:''}</p></div>
+      <p>${d===0?'Trefa na rok.':`Vedle o ${d} ${d===1?'rok':d<5?'roky':'let'}.`}${S.streak>1?` Série ${S.streak} 🔥`:''}</p>${c.e?`<p class="why">${esc(c.e)}</p>`:''}</div>
       <button class="btn" id="next">Další karta</button><button class="ghost" id="stop">Ukončit a ukázat výsledky</button>`;
   }
   return `<div class="bar"><button class="ghost" id="home" aria-label="Zpět do menu">✕</button>
     <span class="pill">Karta ${S.n+(S.shown?0:1)}</span>
     <span class="pill">${S.tot} b.</span></div>
-  <div class="play"><div class="card pop">${catTag(c.c)}<div class="ev">${esc(c.t)}</div><div class="q">${S.shown?fy(c.y):'?'}</div></div>${body}</div>`;
+  <div class="play"><div class="card pop${S.shown?' sm':''}">${catTag(c.c)}<div class="ev">${esc(c.t)}</div>${S.shown?'':'<div class="q">?</div>'}</div>${body}</div>`;
 }
 function end(){
   return `<div class="hero" style="justify-content:flex-start;gap:18px">
