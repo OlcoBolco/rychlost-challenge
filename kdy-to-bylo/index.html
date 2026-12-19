@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#10243e">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Kdy to bylo?</title>
+<meta name="claude:search" content="Mobilní kvízová hra s kartami: ukáže se historická událost, vynález nebo kulturní moment a hráč tipuje rok, kdy se stal. Čím přesnější tip, tím víc bodů; hra má kola po deseti kartách a pamatuje si nejlepší skóre. Papírové karty na tmavě modrém stole, podobné hrám na hádání letopočtů.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#163357,#0b1a2e);--bg2:light-dark(#10243e,#07111f);--paper:#f6f1e6;--pink:#ff5c6c;--ink:#1a1712;--sun:#ffc94a;--good:#3ccf8e}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:radial-gradient(120% 80% at 50% 0%,var(--bg),var(--bg2));color:#fff;font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+main{min-height:100dvh;max-width:560px;margin:0 auto;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 14px) 18px calc(env(safe-area-inset-bottom) + 18px)}
+h1,h2,.yr{font-family:Fraunces,Georgia,serif;line-height:1.05;margin:0}
+h1{font-size:44px;font-weight:800}
+h2{font-size:30px;font-weight:800}
+button{font:inherit;cursor:pointer;border:0;border-radius:14px;min-height:48px;padding:0 20px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.btn{background:var(--pink);color:#fff;font-weight:700;font-size:18px;width:100%;min-height:56px;box-shadow:0 4px 0 #b8323f}
+.btn:active{transform:translateY(3px);box-shadow:0 1px 0 #b8323f}
+.ghost{background:rgba(255,255,255,.12);color:#fff;font-weight:600}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:600}
+.pill{background:rgba(255,255,255,.12);border-radius:99px;padding:6px 14px;font-size:15px}
+.dots{display:flex;gap:5px}.dots i{width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.22)}.dots i.on{background:var(--sun)}
+.card{background:var(--paper);color:var(--ink);border-radius:22px;padding:22px;box-shadow:0 18px 40px rgba(0,0,0,.35);position:relative;overflow:hidden}
+.card .cat{display:inline-flex;align-items:center;gap:7px;font-size:14px;font-weight:700;padding:5px 12px;border-radius:99px;color:#fff}
+.card .cat svg{width:16px;height:16px}
+.card .ev{font-size:24px;font-weight:700;line-height:1.25;margin:16px 0 6px}
+.card .q{font-family:Fraunces,serif;font-size:64px;font-weight:800;color:#d8cfbd;text-align:right;line-height:1}
+.play{flex:1;display:flex;flex-direction:column;gap:18px;margin-top:18px}
+.guess{display:flex;gap:10px}
+.guess input{flex:1;font:800 34px Fraunces,serif;text-align:center;border-radius:16px;border:2px solid rgba(255,255,255,.25);background:rgba(0,0,0,.22);color:#fff;padding:8px;min-height:64px}
+.era{display:flex;background:rgba(0,0,0,.22);border-radius:16px;padding:4px}
+.era button{min-height:56px;padding:0 12px;background:none;color:#cfd8e6;font-weight:600;border-radius:12px;font-size:15px}
+.era button.on{background:#fff;color:var(--ink)}
+.res{text-align:center}
+.res .yr{font-size:64px;color:var(--sun)}
+.res .pts{font-size:22px;font-weight:700}
+.res p{margin:4px 0;color:#cfd8e6}
+.line{position:relative;height:46px;margin:6px 6px 0}
+.line:before{content:"";position:absolute;left:0;right:0;top:22px;height:2px;background:rgba(255,255,255,.25)}
+.mk{position:absolute;top:10px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;font-size:13px;font-weight:700;white-space:nowrap}
+.mk b{width:14px;height:14px;border-radius:50%;margin-top:5px;order:2}
+.mk.t b{background:var(--sun)}.mk.g b{background:var(--pink)}
+.mk.g{top:auto;bottom:-2px}.mk.g span{order:3}
+.hero{flex:1;display:flex;flex-direction:column;justify-content:center;gap:22px}
+.fan{position:relative;height:250px;margin:10px 0}
+.fan .card{position:absolute;width:62%;left:19%;top:10px;padding:16px}
+.fan .card .ev{font-size:18px;margin:10px 0 0}
+.fan .yr{font-size:34px;color:var(--pink)}
+.lead{font-size:18px;color:#d5deea;margin:0}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{min-height:44px;padding:0 14px;background:rgba(255,255,255,.1);color:#fff;font-weight:600;font-size:15px;border:2px solid transparent;display:inline-flex;align-items:center;gap:7px}
+.chips button.on{border-color:var(--sun);background:rgba(255,201,74,.14)}
+.chips svg{width:16px;height:16px}
+.sum{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.sum li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;background:rgba(255,255,255,.08);border-radius:14px;padding:10px 14px;font-size:15px}
+.sum small{color:#aebbd0;grid-column:1}
+.sum strong{grid-row:1/3;grid-column:2;align-self:center;font-size:18px;color:var(--sun)}
+.big{font-family:Fraunces,serif;font-size:72px;font-weight:800;color:var(--sun);line-height:1}
+.muted{color:#aebbd0;font-size:14px}
+.pop{animation:pop .35s ease-out}
+@keyframes pop{from{transform:scale(.92) rotate(-1.5deg);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.pop{animation:none}}
+</style>
+</head>
+<body>
+<main id="app"><h1>Kdy to bylo?</h1></main>
+<script>
+{
+const D=[
+[-2560,'s','Dokončena Velká pyramida v Gíze (přibližně)'],[-776,'k','Konají se první doložené olympijské hry ve starověkém Řecku'],[-753,'s','Podle pověsti je založen Řím'],[-490,'s','Bitva u Marathónu'],[-323,'s','Umírá Alexandr Veliký'],[-44,'s','Zavraždění Julia Caesara'],
+[79,'s','Výbuch Vesuvu zničí Pompeje'],[105,'v','Cchaj Lun v Číně zdokonalí výrobu papíru'],[476,'s','Zánik Západořímské říše'],[800,'s','Karel Veliký korunován císařem'],[863,'c','Cyril a Metoděj přicházejí na Velkou Moravu'],[935,'c','Zavraždění knížete Václava ve Staré Boleslavi'],
+[1066,'s','Bitva u Hastingsu'],[1085,'c','Vratislav II. se stává prvním českým králem'],[1215,'s','V Anglii je vydána Magna charta'],[1348,'c','Karel IV. zakládá pražskou univerzitu'],[1357,'c','Položen základní kámen Karlova mostu'],[1410,'c','Sestrojen pražský orloj'],
+[1415,'c','Jan Hus je upálen v Kostnici'],[1453,'s','Osmané dobývají Konstantinopol'],[1492,'s','Kolumbus doplouvá do Ameriky'],[1512,'k','Michelangelo dokončuje fresky na stropě Sixtinské kaple'],[1517,'s','Luther zveřejňuje 95 tezí'],[1543,'v','Koperník vydává spis o obíhání Země kolem Slunce'],
+[1564,'k','Narodil se William Shakespeare'],[1610,'v','Galileo dalekohledem objevuje měsíce Jupiteru'],[1618,'c','Druhá pražská defenestrace'],[1620,'c','Bitva na Bílé hoře'],[1621,'c','Poprava 27 českých pánů na Staroměstském náměstí'],[1648,'s','Vestfálský mír ukončuje třicetiletou válku'],
+[1687,'v','Newton vydává Principia s gravitačním zákonem'],[1754,'v','Prokop Diviš staví svůj „povětrnostní stroj“ – hromosvod'],[1769,'v','James Watt patentuje vylepšený parní stroj'],[1776,'s','Vyhlášena nezávislost USA'],[1781,'c','Josef II. ruší nevolnictví'],[1787,'k','V Praze má premiéru Mozartův Don Giovanni'],
+[1789,'s','Dobytí Bastily'],[1805,'c','Bitva u Slavkova'],[1815,'s','Bitva u Waterloo'],[1827,'v','Josef Ressel patentuje lodní šroub'],[1830,'v','Zahájen provoz železnice Liverpool–Manchester'],[1836,'k','Vychází Máchův Máj'],
+[1844,'v','Morse posílá první telegrafní zprávu na dálku'],[1855,'k','Vychází Babička Boženy Němcové'],[1859,'v','Darwin vydává O původu druhů'],[1861,'s','Začíná americká občanská válka'],[1866,'v','Mendel publikuje pokusy s křížením hrachu'],[1868,'c','Položen základní kámen Národního divadla'],
+[1869,'s','Otevřen Suezský průplav'],[1876,'v','Bell patentuje telefon'],[1879,'v','Edison předvádí žárovku'],[1885,'v','Pasteur poprvé očkuje člověka proti vzteklině'],[1886,'v','Benz patentuje automobil'],[1886,'k','Odhalena Socha svobody v New Yorku'],
+[1889,'k','Dokončena Eiffelova věž'],[1891,'c','Otevřena rozhledna na Petříně'],[1893,'k','Premiéra Dvořákovy symfonie Z Nového světa'],[1895,'v','Röntgen objevuje paprsky X'],[1895,'k','Bratři Lumièrové pořádají první veřejné promítání filmu'],[1896,'k','První novodobé olympijské hry v Aténách'],
+[1903,'v','První motorový let bratří Wrightů'],[1905,'v','Einstein publikuje speciální teorii relativity'],[1912,'s','Potopení Titanicu'],[1914,'s','Atentát v Sarajevu'],[1917,'s','Říjnová revoluce v Rusku'],[1918,'c','Vzniká Československo'],
+[1920,'k','Karel Čapek píše R.U.R. – rodí se slovo robot'],[1921,'k','Vychází první díl Haškova Švejka'],[1926,'v','Baird veřejně předvádí televizi'],[1928,'v','Fleming objevuje penicilin'],[1930,'k','První mistrovství světa ve fotbale v Uruguayi'],[1937,'k','Premiéra Disneyho Sněhurky – prvního celovečerního kresleného filmu'],
+[1938,'c','Mnichovská dohoda'],[1939,'s','Začíná druhá světová válka'],[1942,'c','Atentát na Heydricha'],[1944,'s','Vylodění spojenců v Normandii'],[1945,'s','Konec druhé světové války v Evropě'],[1948,'c','Komunistický převrat v Československu'],
+[1952,'k','Emil Zátopek vyhrává tři zlata v Helsinkách'],[1953,'v','Watson a Crick popisují strukturu DNA'],[1957,'v','Vypuštěn Sputnik 1'],[1957,'k','Vzniká první film s Krtečkem'],[1959,'v','Jaroslav Heyrovský dostává Nobelovu cenu za polarografii'],[1961,'v','Gagarin letí jako první člověk do vesmíru'],
+[1961,'v','Otto Wichterle vyrábí první měkké kontaktní čočky'],[1963,'k','Beatles vydávají první album'],[1965,'k','Poprvé se vysílá Večerníček'],[1968,'c','Vojska Varšavské smlouvy obsazují Československo'],[1968,'k','Věra Čáslavská vyhrává čtyři zlata v Mexiku'],[1969,'v','Člověk poprvé přistává na Měsíci'],
+[1971,'v','Odeslán první e-mail'],[1976,'k','Formanův Přelet nad kukaččím hnízdem vyhrává Oscara za nejlepší film'],[1978,'k','Martina Navrátilová poprvé vyhrává Wimbledon'],[1984,'k','Alexej Pajitnov vytváří Tetris'],[1989,'s','Pád Berlínské zdi'],[1989,'c','Sametová revoluce'],
+[1990,'v','Vypuštěn Hubbleův vesmírný dalekohled'],[1991,'v','Zveřejněna první webová stránka'],[1993,'c','Vzniká samostatná Česká republika'],[1996,'v','Narodila se klonovaná ovce Dolly'],[1997,'k','Vychází první kniha o Harrym Potterovi'],[1998,'k','Čeští hokejisté vyhrávají olympiádu v Naganu'],
+[1999,'c','Česko vstupuje do NATO'],[2001,'s','Teroristické útoky 11. září'],[2002,'s','Do oběhu se dostávají eurobankovky a mince'],[2004,'c','Česko vstupuje do Evropské unie'],[2004,'v','Založen Facebook'],[2007,'v','Představen první iPhone'],
+[2009,'v','Vytěžen první blok bitcoinu'],[2012,'v','Oznámen objev Higgsova bosonu'],[2020,'s','WHO vyhlašuje pandemii covidu-19'],[2022,'v','Zveřejněn ChatGPT']
+];
+const IC={
+s:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>',
+c:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 21V9l3-2 3 2V5l2-2 2 2v4l3-2 3 2v12zM10 21v-5h4v5"/></svg>',
+v:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M7 15h10"/></svg>',
+k:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>'};
+const CAT={s:['Svět','#2f6fd6'],c:['Česko','#d23b4f'],v:['Věda a vynálezy','#16946b'],k:['Kultura a sport','#9a5bd0']};
+const CARDS=D.map(([y,c,t],id)=>({id,y,c,t}));
+const ROUNDS=10;
+const app=document.getElementById('app');
+const esc=s=>String(s).replace(/[&<>"']/g,m=>'&#'+m.charCodeAt(0)+';');
+const fy=y=>y<0?`${-y} př. n. l.`:String(y);
+const pts=d=>Math.round(100*Math.exp(-d/25));
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+let best=0;try{best=+localStorage.getItem('kdy-best')||0}catch(e){}
+let S;
+
+const catTag=c=>`<span class="cat" style="background:${CAT[c][1]}">${IC[c]}${CAT[c][0]}</span>`;
+
+function newGame(){
+  const pool=shuffle(CARDS.filter(c=>S.cats.includes(c.c)).map(c=>c.id));
+  Object.assign(S,{screen:'play',deck:pool.slice(0,ROUNDS),i:0,log:[],bc:false,input:'',shown:false});
+  render();
+}
+function submit(){
+  const v=parseInt(S.input,10);
+  if(isNaN(v))return;
+  const g=S.bc?-v:v,card=CARDS[S.deck[S.i]],d=Math.abs(g-card.y);
+  S.log.push({id:card.id,g,p:pts(d)});
+  S.shown=true;render();
+}
+function next(){
+  S.i++;S.input='';S.bc=false;S.shown=false;
+  if(S.i>=S.deck.length){
+    S.screen='end';
+    const tot=S.log.reduce((a,b)=>a+b.p,0);
+    S.newBest=tot>best;if(S.newBest){best=tot;try{localStorage.setItem('kdy-best',best)}catch(e){}}
+  }
+  render();
+}
+
+function menu(){
+  const ex=[CARDS[47],CARDS[65],CARDS[87]];
+  return `<div class="hero">
+  <div><h1>Kdy to bylo?</h1><p class="lead">Přečti si událost a tipni rok. Přesná trefa dá 100 bodů, čím víc vedle, tím míň.</p></div>
+  <div class="fan" aria-hidden="true">${ex.map((c,k)=>`<div class="card" style="transform:rotate(${(k-1)*9}deg) translateX(${(k-1)*30}%);z-index:${k===1?2:1}">${catTag(c.c)}<div class="ev">${esc(c.t)}</div><div class="yr">${k===1?'?':fy(c.y)}</div></div>`).join('')}</div>
+  <div><p class="muted" style="margin:0 0 8px">Témata</p><div class="chips">${Object.keys(CAT).map(k=>`<button data-cat="${k}" class="${S.cats.includes(k)?'on':''}" aria-pressed="${S.cats.includes(k)}">${IC[k]}${CAT[k][0]}</button>`).join('')}</div></div>
+  <button class="btn" id="go">Hrát ${ROUNDS} karet</button>
+  ${best?`<p class="muted" style="text-align:center;margin:0">Nejlepší skóre: <b style="color:#fff">${best}</b> / ${ROUNDS*100}</p>`:''}
+  </div>`;
+}
+function play(){
+  const c=CARDS[S.deck[S.i]],last=S.log[S.i],tot=S.log.reduce((a,b)=>a+b.p,0);
+  let body;
+  if(!S.shown){
+    body=`<form class="guess-form" id="f" autocomplete="off" style="display:flex;flex-direction:column;gap:12px">
+      <div class="guess"><input id="yr" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="rok" aria-label="Tvůj tip roku" value="${esc(S.input)}">
+      <div class="era"><button type="button" data-bc="0" class="${S.bc?'':'on'}">n. l.</button><button type="button" data-bc="1" class="${S.bc?'on':''}">př. n. l.</button></div></div>
+      <button class="btn" type="submit">Tipnout</button></form>`;
+  }else{
+    const d=Math.abs(last.g-c.y),lo=Math.min(last.g,c.y),hi=Math.max(last.g,c.y),span=Math.max(hi-lo,10),pad=span*.25;
+    const x=y=>8+84*((y-(lo-pad))/(span+2*pad));
+    const msg=d===0?'Přesně! 🎯':d<=5?'Skoro!':d<=20?'Docela blízko':d<=60?'Trochu vedle':'Hodně vedle';
+    body=`<div class="res pop"><p>Správně je</p><div class="yr">${fy(c.y)}</div>
+      <div class="line" aria-hidden="true"><div class="mk t" style="left:${x(c.y)}%"><b></b></div><div class="mk g" style="left:${x(last.g)}%"><b></b><span>tvůj tip ${fy(last.g)}</span></div></div>
+      <p class="pts" style="margin-top:18px">${msg} <span style="color:var(--sun)">+${last.p}</span></p>
+      <p>${d===0?'Trefa na rok.':`Vedle o ${d} ${d===1?'rok':d<5?'roky':'let'}.`}</p></div>
+      <button class="btn" id="next">${S.i+1<S.deck.length?'Další karta':'Výsledky'}</button>`;
+  }
+  return `<div class="bar"><button class="ghost" id="home" aria-label="Zpět do menu">✕</button>
+    <div class="dots" aria-label="Karta ${S.i+1} z ${S.deck.length}">${S.deck.map((_,k)=>`<i class="${k<=S.i?'on':''}"></i>`).join('')}</div>
+    <span class="pill">${tot} b.</span></div>
+  <div class="play"><div class="card pop" key="${c.id}">${catTag(c.c)}<div class="ev">${esc(c.t)}</div><div class="q">${S.shown?fy(c.y):'?'}</div></div>${body}</div>`;
+}
+function end(){
+  const tot=S.log.reduce((a,b)=>a+b.p,0);
+  return `<div class="hero" style="justify-content:flex-start;gap:18px">
+  <div style="text-align:center;padding-top:16px"><p class="muted" style="margin:0">Celkem</p><div class="big">${tot}</div><p class="muted" style="margin:4px 0 0">z ${S.log.length*100} bodů${S.newBest?' · nový rekord!':` · rekord ${best}`}</p></div>
+  <ul class="sum">${S.log.map(l=>{const c=CARDS[l.id];return `<li><span>${esc(c.t)}</span><small>${fy(c.y)} · tvůj tip ${fy(l.g)}</small><strong>+${l.p}</strong></li>`}).join('')}</ul>
+  <button class="btn" id="again">Hrát znovu</button><button class="ghost" id="home">Menu</button></div>`;
+}
+function render(){
+  app.innerHTML=S.screen==='play'?play():S.screen==='end'?end():menu();
+  const y=document.getElementById('yr');if(y)y.focus({preventScroll:true});
+}
+
+app.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.cat){const k=b.dataset.cat,i=S.cats.indexOf(k);if(i>=0){if(S.cats.length>1)S.cats.splice(i,1)}else S.cats.push(k);render();return}
+  if(b.dataset.bc!=null){S.bc=b.dataset.bc==='1';render();return}
+  if(b.id==='go'||b.id==='again')newGame();
+  else if(b.id==='next')next();
+  else if(b.id==='home'){S.screen='menu';render()}
+});
+app.addEventListener('input',e=>{if(e.target.id==='yr'){e.target.value=e.target.value.replace(/\D/g,'');S.input=e.target.value}});
+app.addEventListener('submit',e=>{e.preventDefault();submit()});
+addEventListener('keydown',e=>{if(e.key==='Enter'&&S.shown&&S.screen==='play'){e.preventDefault();next()}});
+
+function start(d){S=d&&d.screen?d:{screen:'menu',cats:['s','c','v','k']};render()}
+window.claude?.hot?.snapshot(()=>S);
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
