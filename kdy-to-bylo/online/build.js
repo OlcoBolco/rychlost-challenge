@@ -2,7 +2,7 @@
 // Spuštění: node build.js
 'use strict';
 const fs = require('fs'), path = require('path');
-const files = ['host.html', 'hrac.html', 'styl.css', 'vendor/qrcode.js', '../udalosti.js', '../index.html'];
+const files = ['host.html', 'hrac.html', 'styl.css', 'vendor/qrcode.js', '../udalosti.js', '../obrazky.js', '../index.html'];
 const assets = Object.fromEntries(files.map(f => [f, fs.readFileSync(path.join(__dirname, f), 'utf8')]));
 let src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
 if (!src.includes('/*ASSETS*/null')) throw new Error('V server.js chybí značka /*ASSETS*/null');

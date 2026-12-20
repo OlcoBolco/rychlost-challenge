@@ -28,9 +28,10 @@ async function post(url,b){
 function join(){
   return `<div><h1>Kdy to bylo?</h1><p class="lead" style="margin-top:8px">Hostitel čte otázky a ty jen tipuješ rok. Jak se jmenuješ?</p></div>
   <form id="jf" style="display:flex;flex-direction:column;gap:12px" autocomplete="off">
+    ${V&&V.free&&V.free.length?`<p class="muted">Vracíš se do uložené hry? Klepni na své jméno:</p><div class="join-free">${V.free.map(n=>`<button type="button" class="ghost" data-free="${esc(n)}">${esc(n)}</button>`).join('')}</div><p class="muted">Nebo napiš nové jméno:</p>`:''}
     <input class="field" id="nm" maxlength="16" placeholder="Tvoje jméno" aria-label="Tvoje jméno" value="${esc(name)}" enterkeyhint="go">
     ${err?`<p class="err" role="alert">${esc(err)}</p>`:''}
-    ${V&&V.full?'<p class="err">Hra je plná.</p>':''}
+    ${V&&V.full?(V.free&&V.free.length?'<p class="muted">Všechna místa jsou obsazená – připoj se pod svým jménem výše.</p>':'<p class="err">Hra je plná.</p>'):''}
     <button class="btn" type="submit">Jdu hrát</button>
   </form>`;
 }
@@ -40,11 +41,13 @@ function lobby(){
   <p class="muted">Ve hře: ${V.names.map(esc).join(', ')}</p></div>
   <button class="ghost" id="rename">Změnit jméno</button>`;
 }
+const foto=()=>V.img?`<img class="foto" src="${esc(V.img)}" alt="Fotka k otázce" referrerpolicy="no-referrer" onerror="this.remove()">`:'';
 const timer=()=>V.deadline?`<div class="timer" role="timer"><div class="tr"><div class="tbar" id="tbar"></div></div><span class="tnum" id="tnum"></span></div>`:'';
 function question(){
-  if(V.guess!=null&&!editing)return `${head()}${timer()}<div class="wait"><p class="ok">Tip odeslán ✓</p><div class="big">${fy(V.guess)}</div><p class="lead">Čekej na vyhodnocení.</p></div>
+  if(V.guess!=null&&!editing)return `${head()}${timer()}${foto()}<div class="wait"><p class="ok">Tip odeslán ✓</p><div class="big">${fy(V.guess)}</div><p class="lead">Čekej na vyhodnocení.</p></div>
     <button class="ghost" id="change">Změnit tip</button>`;
   return `${head()}${timer()}
+  ${foto().replace('class="foto"','class="foto sm"')}
   <div class="center"><h2>Kolo ${V.round}</h2><p class="lead" style="margin-top:6px">Poslouchej otázku a zadej rok.</p></div>
   <form id="gf" style="display:flex;flex-direction:column;gap:12px" autocomplete="off">
     <div class="guess"><input id="yr" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="rok" aria-label="Tvůj tip roku" value="${esc(typed)}" enterkeyhint="send">
@@ -60,7 +63,7 @@ function board(rows,round){
 }
 function reveal(){
   const m=V.mine;
-  return `${head()}<div class="res pop"><p class="muted">Správně je</p><div class="yr">${fy(V.year)}</div>
+  return `${head()}${foto()}<div class="res pop"><p class="muted">Správně je</p><div class="yr">${fy(V.year)}</div>
   <p class="lead" style="margin-top:6px">${!m||m.g==null?'Tentokrát bez tipu':`Tvůj tip ${fy(m.g)} · ${off(m.d)}`} <b style="color:var(--sun)">+${m?m.p:0}</b></p></div>
   <h2>Žebříček po ${V.round}. kole</h2>${board(V.board,true)}
   <p class="muted center">Další otázka přijde od hostitele.</p>`;
@@ -76,7 +79,7 @@ function setupWait(){
 }
 function render(force){
   if(!V)return;
-  const k=JSON.stringify([V.phase,V.round,V.guess,V.me?.name,V.me?.tot,V.names,V.full,V.board&&V.board.map(r=>[r.name,r.tot]),err,editing,!!V.deadline]);
+  const k=JSON.stringify([V.phase,V.round,V.guess,V.me?.name,V.me?.tot,V.names,V.full,V.board&&V.board.map(r=>[r.name,r.tot]),err,editing,!!V.deadline,V.img,V.free]);
   if(k===key&&!force){tick();return}
   key=k;
   const view=V.phase==='join'?join:{lobby,question,reveal,over,setup:setupWait}[V.phase]||setupWait;
@@ -129,6 +132,7 @@ app.addEventListener('input',e=>{
 app.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.bc!=null){bc=b.dataset.bc==='1';render(true);return}
+  if(b.dataset.free!=null){document.getElementById('nm').value=name=b.dataset.free;document.getElementById('jf').requestSubmit();return}
   if(b.id==='change'){editing=true;typed=String(Math.abs(V.guess));bc=V.guess<0;render(true)}
   if(b.id==='rename'){V={...V,phase:'join'};key='';render(true)}
 });

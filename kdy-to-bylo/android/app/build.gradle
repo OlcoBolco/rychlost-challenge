@@ -7,7 +7,7 @@ def wwwDir = layout.buildDirectory.dir('generated/www-assets')
 def copyWww = tasks.register('copyWww', Copy) {
     from('../../online') { include 'host.html', 'hrac.html', 'styl.css' }
     from('../../online/vendor') { include 'qrcode.js' }
-    from('../..') { include 'index.html', 'udalosti.js' }
+    from('../..') { include 'index.html', 'udalosti.js', 'obrazky.js' }
     into wwwDir.map { it.dir('www') }
 }
 

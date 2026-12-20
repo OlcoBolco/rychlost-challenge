@@ -78,3 +78,14 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-of
 .net.show{display:block}
 details summary{cursor:pointer;color:var(--mut);min-height:44px;display:flex;align-items:center}
 @media (prefers-reduced-motion:reduce){.pop,.dots i{animation:none}.tbar{transition:none}}
+.net.good{background:#145c3c}
+.foto{display:block;width:100%;max-height:42vh;object-fit:contain;border-radius:16px;background:#0b1a2e;box-shadow:0 6px 20px rgba(0,0,0,.3)}
+.foto.sm{max-height:30vh}
+.slist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.slist li{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.06);border-radius:14px;padding:10px 10px 10px 14px}
+.slist .si{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.slist .si b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.slist .si small{color:var(--mut);font-size:13px}
+.slist .ghost{flex:0 0 auto;padding:8px 12px;min-height:0}
+.ghost.danger{background:#7a1a26;border-color:#7a1a26;color:#fff}
+.join-free{display:flex;flex-wrap:wrap;gap:8px}

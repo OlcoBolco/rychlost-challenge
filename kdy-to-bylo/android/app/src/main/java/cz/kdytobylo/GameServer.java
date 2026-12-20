@@ -47,6 +47,7 @@ public final class GameServer {
         FILES.put("/styl.css", new String[]{"styl.css", "text/css"});
         FILES.put("/qrcode.js", new String[]{"qrcode.js", "text/javascript"});
         FILES.put("/udalosti.js", new String[]{"udalosti.js", "text/javascript"});
+        FILES.put("/obrazky.js", new String[]{"obrazky.js", "text/javascript"});
     }
     private static final List<String> ALL_CATS = Arrays.asList("s", "c", "v", "k", "p", "j", "d", "h", "b");
     private static final List<Integer> LIMITS = Arrays.asList(0, 15, 30, 60, 90);
@@ -74,6 +75,7 @@ public final class GameServer {
     private final Map<String, Integer> guesses = new HashMap<>();
     private final Map<String, Last> last = new HashMap<>();
     private Long deadline;
+    private String img, gid;
     private ScheduledFuture<?> timer;
 
     public GameServer(Assets assets) throws IOException {
@@ -101,6 +103,7 @@ public final class GameServer {
     private void reset() {
         phase = "setup"; max = 4; cats = new ArrayList<>(ALL_CATS); limit = 0;
         players.clear(); deck.clear(); card = null; round = 0; guesses.clear(); last.clear(); deadline = null;
+        img = null; gid = newId();
     }
 
     static int pts(int d) { return (int) Math.round(100 * Math.exp(-d / 25.0)); }
@@ -118,7 +121,7 @@ public final class GameServer {
     private void cancelTimer() { if (timer != null) { timer.cancel(false); timer = null; } }
 
     private void ask() {
-        card = draw(); round++; guesses.clear(); last.clear(); phase = "question";
+        card = draw(); round++; guesses.clear(); last.clear(); phase = "question"; img = null;
         cancelTimer();
         deadline = limit > 0 ? System.currentTimeMillis() + limit * 1000L : null;
         if (limit > 0) timer = sched.schedule(() -> { synchronized (this) { reveal(); push(); } }, limit * 1000L + 300, TimeUnit.MILLISECONDS);
@@ -174,10 +177,11 @@ public final class GameServer {
         if (card != null) {
             String[] c = cards.get(card);
             Map<String, Object> m = new LinkedHashMap<>();
-            m.put("c", c[0]); m.put("t", c[1]);
+            m.put("id", card); m.put("c", c[0]); m.put("t", c[1]);
             m.put("y", open() ? years.get(card)[0] : null); m.put("e", open() ? c[2] : null);
             v.put("card", m);
         } else v.put("card", null);
+        v.put("img", img);
         if (open()) {
             List<Object> b = new ArrayList<>();
             for (Player p : sorted()) {
@@ -192,6 +196,15 @@ public final class GameServer {
         for (String[] a : lanAddrs()) { Map<String, Object> m = new LinkedHashMap<>(); m.put("ip", a[0]); m.put("name", a[1]); ad.add(m); }
         v.put("addrs", ad);
         v.put("total", cards.size());
+        if (round > 0) {
+            Map<String, Object> sv = new LinkedHashMap<>();
+            sv.put("gid", gid); sv.put("max", max); sv.put("cats", new ArrayList<>(cats)); sv.put("limit", limit);
+            sv.put("round", round); sv.put("deck", new ArrayList<>(deck));
+            List<Object> sp = new ArrayList<>();
+            for (Player p : players) { Map<String, Object> m = new LinkedHashMap<>(); m.put("id", p.id); m.put("name", p.name); m.put("tot", p.tot); sp.add(m); }
+            sv.put("players", sp);
+            v.put("save", sv);
+        } else v.put("save", null);
         return v;
     }
 
@@ -201,7 +214,11 @@ public final class GameServer {
         Player me = find(id);
         if (me == null) {
             v.put("phase", "join"); v.put("full", players.size() >= max);
-            v.put("open", !"setup".equals(phase) && !"over".equals(phase));
+            boolean op = !"setup".equals(phase) && !"over".equals(phase);
+            v.put("open", op);
+            List<Object> free = new ArrayList<>();
+            if (op) for (Player p : players) if (p.conns == 0) free.add(p.name);
+            v.put("free", free);
             return v;
         }
         v.put("phase", phase); v.put("round", round); v.put("deadline", deadline); v.put("now", System.currentTimeMillis());
@@ -223,7 +240,14 @@ public final class GameServer {
         List<Object> names = new ArrayList<>();
         for (Player p : players) names.add(p.name);
         v.put("names", names);
+        v.put("img", ("question".equals(phase) || open()) && img != null && !img.isEmpty() ? img : null);
         return v;
+    }
+
+    private Player freeSlot(Object n) {
+        String nm = n == null ? "" : String.valueOf(n).trim();
+        for (Player p : players) if (p.conns == 0 && p.name.equalsIgnoreCase(nm)) return p;
+        return null;
     }
 
     private String cleanName(Object n, Player own) {
@@ -261,8 +285,49 @@ public final class GameServer {
                 deck.clear(); card = null; round = 0; guesses.clear(); last.clear();
                 if (Boolean.TRUE.equals(b.get("keepPlayers"))) { for (Player p : players) p.tot = 0; }
                 else players.clear();
+                // Jména ze šablony: místa čekají, až se hráč se stejným jménem připojí.
+                if (b.get("names") instanceof List) for (Object n : (List<?>) b.get("names")) {
+                    if (players.size() >= max) break;
+                    Player p = new Player(); p.id = newId(); p.name = cleanName(n, p); players.add(p);
+                }
                 while (players.size() > max) players.remove(players.size() - 1);
+                gid = newId(); img = null;
                 phase = "lobby";
+                return null;
+            }
+            case "restore": {
+                Map<?, ?> s = b.get("snap") instanceof Map ? (Map<?, ?>) b.get("snap") : new HashMap<>();
+                cancelTimer(); reset();
+                max = Math.min(12, Math.max(1, num(s.get("max"), 4)));
+                List<String> cs = new ArrayList<>();
+                if (s.get("cats") instanceof List) for (Object o : (List<?>) s.get("cats"))
+                    if (o instanceof String && ((String) o).matches("[a-z]")) cs.add((String) o);
+                if (!cs.isEmpty()) cats = cs;
+                int l = num(s.get("limit"), 0);
+                limit = LIMITS.contains(l) ? l : 0;
+                round = Math.max(0, num(s.get("round"), 0));
+                if (s.get("deck") instanceof List) for (Object o : (List<?>) s.get("deck")) {
+                    int i = num(o, -1);
+                    if (o instanceof Number && ((Number) o).doubleValue() == i && i >= 0 && i < cards.size()) deck.add(i);
+                }
+                if (s.get("gid") instanceof String && ((String) s.get("gid")).matches("[\\w-]{1,30}")) gid = (String) s.get("gid");
+                if (s.get("players") instanceof List) for (Object o : (List<?>) s.get("players")) {
+                    if (!(o instanceof Map) || players.size() >= max) continue;
+                    Map<?, ?> x = (Map<?, ?>) o;
+                    Player p = new Player();
+                    p.id = x.get("id") instanceof String && ((String) x.get("id")).matches("[\\w-]{1,30}") ? (String) x.get("id") : newId();
+                    p.tot = Math.max(0, num(x.get("tot"), 0));
+                    p.name = cleanName(x.get("name"), p);
+                    players.add(p);
+                }
+                for (Client c : clients) { Player m = find(c.id); if (m != null) m.conns++; }
+                phase = "lobby";
+                return null;
+            }
+            case "img": {
+                if (num(b.get("round"), -1) != round || card == null) return null;
+                String u = b.get("url") == null ? "" : String.valueOf(b.get("url"));
+                img = u.length() < 1000 && u.matches("https://upload\\.wikimedia\\.org/[^\\s\"'<>]+") ? u : "";
                 return null;
             }
             case "start": if (!players.isEmpty()) ask(); return null;
@@ -465,7 +530,7 @@ public final class GameServer {
                 return;
             }
             if (!"POST".equals(method)) { json(out, 404, err("Nenalezeno")); return; }
-            if (len > 4000) { json(out, 400, err("Chybný požadavek")); return; }
+            if (len > 100000) { json(out, 400, err("Chybný požadavek")); return; }
             byte[] buf = new byte[len];
             int r = 0;
             while (r < len) { int n = in.read(buf, r, len - r); if (n < 0) break; r += n; }
@@ -493,6 +558,9 @@ public final class GameServer {
                         res = new LinkedHashMap<>(); res.put("id", me.id);
                     } else if ("setup".equals(phase) || "over".equals(phase)) {
                         code = 409; res = err("Hostitel ještě nepřipravil hru. Zkus to za chvíli.");
+                    } else if ((me = freeSlot(b.get("name"))) != null) {
+                        // Uložená hra nebo šablona: hráč se stejným jménem dostane zpět své místo i body.
+                        res = new LinkedHashMap<>(); res.put("id", me.id);
                     } else if (players.size() >= max) {
                         code = 409; res = err("Hra je plná.");
                     } else {

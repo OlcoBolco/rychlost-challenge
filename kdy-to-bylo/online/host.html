@@ -10,7 +10,7 @@
 <body>
 <main id="app"><h1>Kdy to bylo?</h1><p class="lead">Připojuji se k serveru…</p></main>
 <div class="net" id="net">Spojení se serverem se přerušilo, zkouším to znovu…</div>
-<script src="/udalosti.js"></script>
+<script src="/obrazky.js"></script>
 <script src="/qrcode.js"></script>
 <script>
 {
@@ -23,16 +23,76 @@ const off=d=>d===0?'přesně!':`vedle o ${d} ${d===1?'rok':d<5?'roky':'let'}`;
 const hr=n=>n+' '+(n===1?'hráč':n<5?'hráči':'hráčů');
 const ls=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k));localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
 
-let V=null,skew=0;
-const P=Object.assign({max:4,cats:Object.keys(CAT),limit:0,ip:''},ls('kdy-online-nast')||{});
+let V=null,skew=0,delAsk='';
+const P=Object.assign({max:4,cats:Object.keys(CAT),limit:0,ip:'',img:true},ls('kdy-online-nast')||{});
 const saveP=()=>ls('kdy-online-nast',P);
+const games=()=>ls('kdy-online-hry')||[],tpls=()=>ls('kdy-online-sablony')||[];
+const kola=n=>n+' '+(n===1?'kolo':n<5?'kola':'kol');
+const ago=t=>{const m=Math.round((Date.now()-t)/60000);return m<1?'právě teď':m<60?`před ${m} min`:m<1440?`před ${Math.round(m/60)} h`:new Date(t).toLocaleDateString('cs-CZ')};
+
+// ---------- fotky z Wikipedie (hledá je telefon hostitele, hráčům pošle jen odkaz na obrázek) ----------
+const IMG=ls('kdy-obr')||{},asked={};
+async function wiki(lang,q){
+  const ac=new AbortController(),t=setTimeout(()=>ac.abort(),7000);
+  try{
+    const u=`https://${lang}.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrlimit=3&prop=pageimages&piprop=thumbnail&pithumbsize=800&gsrsearch=${encodeURIComponent(q)}`;
+    const j=await (await fetch(u,{signal:ac.signal})).json();
+    const p=Object.values(j.query?.pages||{}).sort((a,b)=>a.index-b.index).find(p=>p.thumbnail);
+    return p?p.thumbnail.source:'';
+  }finally{clearTimeout(t)}
+}
+async function findImg(c){
+  if(c.id in IMG)return IMG[c.id];
+  const term=(window.OBRAZKY||[])[c.id],tries=[];
+  if(term)tries.push(term.startsWith('cs:')?['cs',term.slice(3)]:['en',term]);
+  tries.push(['cs',c.t]);
+  let u='',failed=false;
+  for(const [lang,q] of tries){try{u=await wiki(lang,q);if(u)break}catch(e){failed=true}}
+  if(u||!failed){IMG[c.id]=u;ls('kdy-obr',IMG)}
+  return u;
+}
+function wantImg(){
+  if(!P.img||!V.card||V.img!=null||asked[V.round]||!(V.phase==='question'||V.phase==='reveal'))return;
+  const r=V.round;asked[r]=1;
+  findImg(V.card).then(u=>cmd('img',{round:r,url:u}),()=>cmd('img',{round:r,url:''}));
+}
+const foto=cls=>V.img?`<img class="foto${cls||''}" src="${esc(V.img)}" alt="Fotka k otázce" referrerpolicy="no-referrer" onerror="this.remove()">`:'';
+
+// ---------- ukládání ----------
+function autosave(){
+  const g=V.save;if(!g)return;
+  let list=games().filter(x=>x.gid!==g.gid);
+  if(V.phase==='reveal')list.unshift({...g,upd:Date.now()});
+  else if(V.phase!=='over')return;
+  ls('kdy-online-hry',list.slice(0,20));
+}
+function tplBox(){
+  const n=V.players.length;
+  return `<details id="tplBox"><summary>Uložit jako šablonu pro další hru</summary>
+    <p class="muted" style="margin-bottom:8px">Uloží se počet hráčů, témata, čas na tip${n?` a jména hráčů (${V.players.map(p=>esc(p.name)).join(', ')}). Až šablonu příště použiješ, hráči se stejným jménem se připojí na svá místa`:''}.</p>
+    <div class="row"><input class="field" id="tplName" maxlength="30" placeholder="Název, např. Rodina" aria-label="Název šablony"><button class="ghost" id="tplSave" style="flex:0 0 auto">Uložit</button></div>
+  </details>`;
+}
+function delBtn(kind,id,label){
+  const k=kind+':'+id;
+  return delAsk===k?`<button class="ghost danger" data-del="${esc(k)}">Smazat?</button>`:`<button class="ghost x" data-ask="${esc(k)}" aria-label="Smazat ${esc(label)}">✕</button>`;
+}
+function savedLists(){
+  const gs=games(),ts=tpls();
+  return `${gs.length?`<div><p class="lbl">Rozehrané online hry</p><ul class="slist">${gs.map(g=>{
+      const top=g.players.slice().sort((a,b)=>b.tot-a.tot)[0];
+      return `<li><div class="si"><b>${g.players.map(p=>esc(p.name)).join(', ')||'Bez hráčů'}</b><small>${kola(g.round)}${top?` · vede ${esc(top.name)} (${top.tot} b.)`:''} · ${ago(g.upd)}</small></div>
+        <button class="ghost" data-res="${esc(g.gid)}">Pokračovat</button>${delBtn('g',g.gid,'hru')}</li>`}).join('')}</ul></div>`:''}
+  ${ts.length?`<div><p class="lbl">Šablony</p><ul class="slist">${ts.map(t=>`<li><div class="si"><b>${esc(t.name)}</b><small>${t.names.length?t.names.map(esc).join(', '):hr(t.max)} · ${t.cats.length===9?'všechna témata':t.cats.map(c=>CAT[c]?.[0]).filter(Boolean).join(', ')}${t.limit?` · ${t.limit} s`:''}</small></div>
+        <button class="ghost" data-tpl="${esc(t.id)}">Použít</button>${delBtn('t',t.id,'šablonu')}</li>`).join('')}</ul></div>`:''}`;
+}
 
 async function cmd(name,b={}){
   try{const r=await fetch('/api/host/'+name,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
     if(!r.ok){const e=await r.json().catch(()=>({}));alertBox(e.error||'Něco se nepovedlo')}}
   catch(e){alertBox('Server neodpovídá – je aplikace pořád otevřená?')}
 }
-function alertBox(t){net.textContent=t;net.classList.add('show');setTimeout(()=>net.classList.remove('show'),3500)}
+function alertBox(t,good){net.textContent=t;net.classList.toggle('good',!!good);net.classList.add('show');setTimeout(()=>net.classList.remove('show','good'),3500)}
 
 const joinUrl=()=>{const ip=P.ip||V?.addrs?.[0]?.ip;return ip?`http://${ip}:${V.port}/hrac`:''};
 function qrSvg(t){const q=qrcode(0,'M');q.addData(t);q.make();return q.createSvgTag({cellSize:4,margin:2,scalable:true})}
@@ -42,8 +102,12 @@ function setup(){
   <div><p class="lbl">Kolik hráčů</p><div class="step"><button data-max="-1" aria-label="Méně hráčů">−</button><span>${hr(P.max)}</span><button data-max="1" aria-label="Více hráčů">+</button></div></div>
   <div><p class="lbl">Čas na tip</p><div class="chips">${LIMITS.map(l=>`<button data-lim="${l}" class="${P.limit===l?'on':''}" aria-pressed="${P.limit===l}">${l?l+' s':'Bez limitu'}</button>`).join('')}</div></div>
   <div><p class="lbl">Témata</p><div class="chips">${Object.keys(CAT).map(k=>`<button data-cat="${k}" class="${P.cats.includes(k)?'on':''}" aria-pressed="${P.cats.includes(k)}">${CAT[k][0]}</button>`).join('')}</div></div>
+  <div><p class="lbl">Fotky k otázkám</p><div class="chips"><button data-img="1" class="${P.img?'on':''}" aria-pressed="${P.img}">Ukazovat</button><button data-img="0" class="${P.img?'':'on'}" aria-pressed="${!P.img}">Bez fotek</button></div>
+    <p class="muted" style="margin-top:6px">Hráči uvidí fotku z Wikipedie, ale ne text otázky. Telefony potřebují internet (data nebo Wi-Fi s internetem).</p></div>
   <button class="btn" id="prepare">Připravit hru</button>
   ${V.players.length?`<button class="ghost" id="prepareKeep">Připravit se stejnými hráči (${V.players.length})</button>`:''}
+  ${savedLists()}
+  ${tplBox()}
   <p class="muted center">Hra offline na tomto telefonu (sám / více hráčů na jednom telefonu): <a href="/hra" style="color:#fff">otevřít</a></p>`;
 }
 function addrBox(){
@@ -60,17 +124,20 @@ function plist(withState){
   return `<ul class="plist">${V.players.map(p=>`<li class="${p.online?'':'off'}"><span>${esc(p.name)}</span>${withState?`<em class="st${p.answered?' done':''}">${p.answered?'✓ tipnuto':'přemýšlí…'}</em>`:`<em class="st">${p.online?'připojen':'odpojen'}</em>`}<button data-kick="${esc(p.id)}" aria-label="Odebrat ${esc(p.name)}">✕</button></li>`).join('')}</ul>`;
 }
 function lobby(){
-  return `<div class="bar"><button class="ghost" id="toSetup">← Nastavení</button><span class="pill">${hr(V.players.length)} z ${V.max}</span></div>
+  return `<div class="bar"><button class="ghost" id="toSetup">← Nastavení</button><span class="pill">${V.round?kola(V.round)+' · ':''}${hr(V.players.length)} z ${V.max}</span></div>
   <h2>Naskenujte QR kód</h2>
   ${addrBox()}
-  <div><p class="lbl">Připojení hráči</p>${V.players.length?plist(false):'<p class="muted">Zatím nikdo. Hráči musí být ve stejné Wi-Fi jako tento telefon.</p>'}</div>
-  <button class="btn" id="start" ${V.players.length?'':'disabled'}>Začít hru</button>`;
+  <div><p class="lbl">Připojení hráči</p>${V.players.length?plist(false):'<p class="muted">Zatím nikdo. Hráči musí být ve stejné Wi-Fi jako tento telefon.</p>'}
+  ${V.players.some(p=>!p.online)?'<p class="muted" style="margin-top:6px">Odpojení hráči se vrátí na své místo, když se připojí pod stejným jménem.</p>':''}</div>
+  <button class="btn" id="start" ${V.players.length?'':'disabled'}>${V.round?`Pokračovat ${V.round+1}. kolem`:'Začít hru'}</button>
+  ${tplBox()}`;
 }
 const timer=()=>V.deadline?`<div class="timer" role="timer"><div class="tr"><div class="tbar" id="tbar"></div></div><span class="tnum" id="tnum"></span></div>`:'';
 function question(){
   const c=V.card,n=V.players.filter(p=>p.answered).length;
   return `<div class="bar"><span class="pill">Kolo ${V.round}</span><span class="pill">${n} / ${V.players.length} tipů</span></div>
   <div class="card pop"><span class="cat" style="background:${CAT[c.c]?.[1]||'#555'}">${esc(CAT[c.c]?.[0]||'')}</span><div class="ev">${esc(c.t)}</div></div>
+  ${foto(' sm')}
   <p class="muted center">Přečti otázku nahlas. Hráči zadávají rok ve svých telefonech.</p>
   ${timer()}
   ${plist(true)}
@@ -86,11 +153,12 @@ function reveal(){
   const c=V.card;
   return `<div class="bar"><span class="pill">Kolo ${V.round}</span><span class="pill">${hr(V.players.length)}</span></div>
   <div class="card"><span class="cat" style="background:${CAT[c.c]?.[1]||'#555'}">${esc(CAT[c.c]?.[0]||'')}</span><div class="ev" style="font-size:20px">${esc(c.t)}</div></div>
+  ${foto(' sm')}
   <div class="res pop"><p class="muted">Správně je</p><div class="yr">${fy(c.y)}</div></div>
   ${c.e?`<p class="why">${esc(c.e)}</p>`:''}
   <h2>Žebříček po ${V.round}. kole</h2>${board(V.board,true)}
   <button class="btn" id="next">Další otázka</button>
-  <div class="row"><button class="ghost" id="end">Ukončit hru</button></div>
+  <div class="row"><button class="ghost" id="pause">Přerušit (hra se uloží)</button><button class="ghost" id="end">Ukončit hru</button></div>
   <details id="qrMore"><summary>QR kód pro další hráče</summary>${addrBox()}</details>`;
 }
 function over(){
@@ -98,15 +166,18 @@ function over(){
   return `<div class="center" style="padding-top:12px"><p class="muted">${w.length>1?'Remíza':'Vítězí'}</p><h1 style="color:var(--sun)">${w.join(' a ')||'—'}</h1><p class="muted" style="margin-top:8px">${V.round} kol · ${top??0} bodů</p></div>
   ${board(b,false)}
   <button class="btn" id="again">Nová hra se stejnými hráči</button>
-  <button class="ghost" id="toSetup">Nastavení a noví hráči</button>`;
+  <button class="ghost" id="toSetup">Nastavení a noví hráči</button>
+  ${tplBox()}`;
 }
 function render(){
   if(!V)return;
-  const f=document.activeElement?.id==='ipIn'?document.getElementById('ipIn').value:null;
+  const ae=document.activeElement,fid=ae&&ae.tagName==='INPUT'?ae.id:null,f=fid?ae.value:null,keep={};
+  for(const i of document.querySelectorAll('#tplName'))keep[i.id]=i.value;
   const opened=[...document.querySelectorAll('details[open]')].map(d=>d.id);
   app.innerHTML=({setup,lobby,question,reveal,over}[V.phase]||setup)();
   for(const id of opened){const d=document.getElementById(id);if(d)d.open=true}
-  if(f!=null){const i=document.getElementById('ipIn');if(i){i.value=f;i.focus()}}
+  for(const k in keep){const i=document.getElementById(k);if(i)i.value=keep[k]}
+  if(fid){const i=document.getElementById(fid);if(i){i.value=f;i.focus()}}
   tick();
 }
 function tick(){
@@ -125,6 +196,16 @@ app.addEventListener('click',e=>{
   if(d.cat){const i=P.cats.indexOf(d.cat);if(i>=0){if(P.cats.length>1)P.cats.splice(i,1)}else P.cats.push(d.cat);saveP();render();return}
   if(d.ip){P.ip=d.ip;saveP();render();return}
   if(d.kick){cmd('kick',{id:d.kick});return}
+  if(d.img!=null){P.img=d.img==='1';saveP();render();return}
+  if(d.ask){delAsk=d.ask;render();return}
+  if(d.del){const [k,id]=d.del.split(':');
+    if(k==='g')ls('kdy-online-hry',games().filter(g=>g.gid!==id));else ls('kdy-online-sablony',tpls().filter(t=>t.id!==id));
+    delAsk='';render();return}
+  if(d.res){const g=games().find(x=>x.gid===d.res);if(g)cmd('restore',{snap:g});return}
+  if(d.tpl){const t=tpls().find(x=>x.id===d.tpl);if(!t)return;
+    Object.assign(P,{max:t.max,cats:t.cats.slice(),limit:t.limit});saveP();
+    cmd('prepare',{max:t.max,cats:t.cats,limit:t.limit,names:t.names});return}
+  if(delAsk){delAsk='';render()}
   switch(b.id){
     case 'prepare':cmd('prepare',{max:P.max,cats:P.cats,limit:P.limit});break;
     case 'prepareKeep':cmd('prepare',{max:P.max,cats:P.cats,limit:P.limit,keepPlayers:true});break;
@@ -133,15 +214,23 @@ app.addEventListener('click',e=>{
     case 'reveal':cmd('reveal');break;
     case 'next':cmd('next');break;
     case 'end':cmd('end');break;
-    case 'toSetup':cmd('setup');break;
+    case 'toSetup':case 'pause':cmd('setup');break;
+    case 'tplSave':{
+      const i=document.getElementById('tplName'),inSetup=V.phase==='setup';
+      const src=inSetup?{max:P.max,cats:P.cats,limit:P.limit}:{max:V.max,cats:V.cats,limit:V.limit};
+      const names=V.players.map(p=>p.name);
+      const t={id:Date.now().toString(36),name:(i.value.trim()||names.slice(0,3).join(', ')||'Šablona '+(tpls().length+1)).slice(0,30),max:Math.max(src.max,names.length),cats:src.cats.slice(),limit:src.limit,names};
+      ls('kdy-online-sablony',[t,...tpls()].slice(0,30));i.value='';
+      const dd=document.getElementById('tplBox');if(dd)dd.open=false;
+      alertBox('Šablona „'+t.name+'“ je uložená',true);render();break}
     case 'ipSet':{const v=document.getElementById('ipIn').value.trim();P.ip=/^\d+\.\d+\.\d+\.\d+$/.test(v)?v:'';saveP();render();break}
   }
 });
 
 function connect(){
   const es=new EventSource('/api/events?role=host');
-  es.onmessage=e=>{V=JSON.parse(e.data);skew=V.now-Date.now();net.classList.remove('show');render()};
-  es.onerror=()=>{net.textContent='Spojení se serverem se přerušilo, zkouším to znovu…';net.classList.add('show')};
+  es.onmessage=e=>{V=JSON.parse(e.data);skew=V.now-Date.now();net.classList.remove('show');autosave();wantImg();render()};
+  es.onerror=()=>{net.classList.remove('good');net.textContent='Spojení se serverem se přerušilo, zkouším to znovu…';net.classList.add('show')};
 }
 fetch('/api/ping').then(r=>r.json()).then(r=>{
   if(!r.host){location.href='/hrac';return}

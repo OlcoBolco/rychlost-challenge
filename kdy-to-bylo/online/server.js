@@ -23,6 +23,7 @@ const FILES = {
   '/styl.css': ['styl.css', 'text/css'],
   '/qrcode.js': ['vendor/qrcode.js', 'text/javascript'],
   '/udalosti.js': ['../udalosti.js', 'text/javascript'],
+  '/obrazky.js': ['../obrazky.js', 'text/javascript'],
 };
 const asset = f => EMBEDDED ? EMBEDDED[f] : fs.readFileSync(path.join(__dirname, f), 'utf8');
 
@@ -39,7 +40,7 @@ const newId = () => crypto.randomBytes(9).toString('base64url');
 let G;
 function reset() {
   G = { phase: 'setup', max: 4, cats: ['s', 'c', 'v', 'k', 'p', 'j', 'd', 'h', 'b'], limit: 0,
-    players: [], deck: [], card: null, round: 0, guesses: {}, last: {}, deadline: null };
+    players: [], deck: [], card: null, round: 0, guesses: {}, last: {}, deadline: null, img: null, gid: newId() };
 }
 reset();
 let timer = null;
@@ -49,7 +50,7 @@ function draw() {
   return G.deck.pop();
 }
 function ask() {
-  G.card = draw(); G.round++; G.guesses = {}; G.last = {}; G.phase = 'question';
+  G.card = draw(); G.round++; G.guesses = {}; G.last = {}; G.phase = 'question'; G.img = null;
   clearTimeout(timer);
   G.deadline = G.limit ? Date.now() + G.limit * 1000 : null;
   if (G.limit) timer = setTimeout(() => { reveal(); push(); }, G.limit * 1000 + 300);
@@ -73,20 +74,24 @@ function hostView() {
   return {
     role: 'host', phase: G.phase, max: G.max, cats: G.cats, limit: G.limit, round: G.round, deadline: G.deadline, now: Date.now(),
     players: G.players.map(p => ({ id: p.id, name: p.name, tot: p.tot, answered: G.guesses[p.id] != null, online: p.conns > 0 })),
-    card: c && { c: c.c, t: c.t, y: open ? c.y : null, e: open ? c.e : null },
+    card: c && { id: c.id, c: c.c, t: c.t, y: open ? c.y : null, e: open ? c.e : null }, img: G.img,
     board: open ? board() : null, port: PORT, addrs: lanAddrs(), total: CARDS.length,
+    // Vše potřebné k uložení rozehrané hry (hostitel si ji ukládá u sebe).
+    save: G.round ? { gid: G.gid, max: G.max, cats: G.cats, limit: G.limit, round: G.round, deck: G.deck,
+      players: G.players.map(p => ({ id: p.id, name: p.name, tot: p.tot })) } : null,
   };
 }
 function playerView(id) {
   const me = G.players.find(p => p.id === id);
-  if (!me) return { role: 'player', phase: 'join', full: G.players.length >= G.max, open: G.phase !== 'setup' && G.phase !== 'over' };
+  if (!me) return { role: 'player', phase: 'join', full: G.players.length >= G.max, open: G.phase !== 'setup' && G.phase !== 'over',
+    free: G.phase !== 'setup' && G.phase !== 'over' ? G.players.filter(p => !p.conns).map(p => p.name) : [] };
   const open = G.phase === 'reveal' || G.phase === 'over';
   return {
     role: 'player', phase: G.phase, round: G.round, deadline: G.deadline, now: Date.now(),
     me: { id: me.id, name: me.name, tot: me.tot }, guess: G.guesses[id] ?? null,
     year: open && G.card != null ? CARDS[G.card].y : null, mine: open ? G.last[id] || null : null,
     board: open ? board().map(({ name, tot, last, id: pid }) => ({ name, tot, last, me: pid === id })) : null,
-    names: G.players.map(p => p.name),
+    names: G.players.map(p => p.name), img: G.phase === 'question' || open ? G.img || null : null,
   };
 }
 
@@ -130,7 +135,7 @@ const isLocal = req => {
 const json = (res, code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)) };
 const body = req => new Promise((ok, bad) => {
   let s = ''; req.setEncoding('utf8');
-  req.on('data', d => { s += d; if (s.length > 4000) { bad(new Error('too big')); req.destroy() } });
+  req.on('data', d => { s += d; if (s.length > 100000) { bad(new Error('too big')); req.destroy() } });
   req.on('end', () => { try { ok(s ? JSON.parse(s) : {}) } catch (e) { bad(e) } });
 });
 const cleanName = (n, own) => {
@@ -148,8 +153,36 @@ const HOST = {
     G.limit = [0, 15, 30, 60, 90].includes(+b.limit) ? +b.limit : 0;
     G.deck = []; G.card = null; G.round = 0; G.guesses = {}; G.last = {};
     if (b.keepPlayers) G.players.forEach(p => p.tot = 0); else G.players = [];
+    // Jména ze šablony: místa čekají, až se hráč se stejným jménem připojí.
+    if (Array.isArray(b.names)) for (const n of b.names.slice(0, G.max)) {
+      if (G.players.length >= G.max) break;
+      const p = { id: newId(), name: '', tot: 0, conns: 0 }; p.name = cleanName(n, p); G.players.push(p);
+    }
     G.players = G.players.slice(0, G.max);
+    G.gid = newId(); G.img = null;
     G.phase = 'lobby';
+  },
+  restore(b) {
+    const s = b.snap || {};
+    clearTimeout(timer); reset();
+    G.max = Math.min(12, Math.max(1, +s.max || 4));
+    const cats = Array.isArray(s.cats) ? s.cats.filter(c => /^[a-z]$/.test(c)) : [];
+    if (cats.length) G.cats = cats;
+    G.limit = [0, 15, 30, 60, 90].includes(+s.limit) ? +s.limit : 0;
+    G.round = Math.max(0, Math.trunc(+s.round) || 0);
+    G.deck = Array.isArray(s.deck) ? s.deck.filter(i => Number.isInteger(i) && i >= 0 && i < CARDS.length) : [];
+    if (typeof s.gid === 'string' && /^[\w-]{1,30}$/.test(s.gid)) G.gid = s.gid;
+    for (const x of Array.isArray(s.players) ? s.players.slice(0, G.max) : []) {
+      const p = { id: typeof x.id === 'string' && /^[\w-]{1,30}$/.test(x.id) ? x.id : newId(), name: '', tot: Math.max(0, Math.trunc(+x.tot) || 0), conns: 0 };
+      p.name = cleanName(x.name, p); G.players.push(p);
+    }
+    for (const c of clients) { const m = G.players.find(x => x.id === c.id); if (m) m.conns++; }
+    G.phase = 'lobby';
+  },
+  img(b) {
+    if (+b.round !== G.round || G.card == null) return;
+    const u = String(b.url || '');
+    G.img = /^https:\/\/upload\.wikimedia\.org\/[^\s"'<>]+$/.test(u) && u.length < 1000 ? u : '';
   },
   start() { if (G.players.length) ask(); },
   next() { if (G.phase === 'reveal' || G.phase === 'lobby') ask(); },
@@ -192,6 +225,10 @@ const server = http.createServer(async (req, res) => {
       let me = G.players.find(x => x.id === b.id);
       if (me) { me.name = cleanName(b.name || me.name, me); push(); return json(res, 200, { id: me.id }); }
       if (G.phase === 'setup' || G.phase === 'over') return json(res, 409, { error: 'Hostitel ještě nepřipravil hru. Zkus to za chvíli.' });
+      // Uložená hra nebo šablona: hráč se stejným jménem dostane zpět své místo i body.
+      const nm = String(b.name || '').trim().toLowerCase();
+      me = G.players.find(x => !x.conns && x.name.toLowerCase() === nm);
+      if (me) { push(); return json(res, 200, { id: me.id }); }
       if (G.players.length >= G.max) return json(res, 409, { error: 'Hra je plná.' });
       me = { id: newId(), name: '', tot: 0, conns: 0 }; me.name = cleanName(b.name, me);
       G.players.push(me); push(); return json(res, 200, { id: me.id });
