@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#10243e">
+<title>Kdy to bylo? – hráč</title>
+<link rel="stylesheet" href="/styl.css">
+</head>
+<body>
+<main id="app"><h1>Kdy to bylo?</h1><p class="lead">Připojuji se…</p></main>
+<div class="net" id="net">Spojení se přerušilo, zkouším to znovu…</div>
+<script>
+{
+const app=document.getElementById('app'),net=document.getElementById('net');
+const esc=s=>String(s??'').replace(/[&<>"']/g,m=>'&#'+m.charCodeAt(0)+';');
+const fy=y=>y<0?`${-y} př. n. l.`:String(y);
+const off=d=>d===0?'přesně!':`vedle o ${d} ${d===1?'rok':d<5?'roky':'let'}`;
+const ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){return null}};
+
+let V=null,skew=0,es=null,key='',err='',typed='',bc=false,editing=false;
+let id=ls('kdy-hrac-id')||'',name=ls('kdy-hrac-jmeno')||'';
+
+async function post(url,b){
+  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Něco se nepovedlo');return j;
+}
+function join(){
+  return `<div><h1>Kdy to bylo?</h1><p class="lead" style="margin-top:8px">Hostitel čte otázky a ty jen tipuješ rok. Jak se jmenuješ?</p></div>
+  <form id="jf" style="display:flex;flex-direction:column;gap:12px" autocomplete="off">
+    <input class="field" id="nm" maxlength="16" placeholder="Tvoje jméno" aria-label="Tvoje jméno" value="${esc(name)}" enterkeyhint="go">
+    ${err?`<p class="err" role="alert">${esc(err)}</p>`:''}
+    ${V&&V.full?'<p class="err">Hra je plná.</p>':''}
+    <button class="btn" type="submit">Jdu hrát</button>
+  </form>`;
+}
+const head=()=>`<div class="bar"><span class="pill">${esc(V.me.name)}</span><span class="pill">${V.round?`Kolo ${V.round} · `:''}${V.me.tot} b.</span></div>`;
+function lobby(){
+  return `${head()}<div class="wait"><div class="dots"><i></i><i></i><i></i></div><h2>Jsi ve hře!</h2><p class="lead">Čekej, až hostitel spustí hru.</p>
+  <p class="muted">Ve hře: ${V.names.map(esc).join(', ')}</p></div>
+  <button class="ghost" id="rename">Změnit jméno</button>`;
+}
+const timer=()=>V.deadline?`<div class="timer" role="timer"><div class="tr"><div class="tbar" id="tbar"></div></div><span class="tnum" id="tnum"></span></div>`:'';
+function question(){
+  if(V.guess!=null&&!editing)return `${head()}${timer()}<div class="wait"><p class="ok">Tip odeslán ✓</p><div class="big">${fy(V.guess)}</div><p class="lead">Čekej na vyhodnocení.</p></div>
+    <button class="ghost" id="change">Změnit tip</button>`;
+  return `${head()}${timer()}
+  <div class="center"><h2>Kolo ${V.round}</h2><p class="lead" style="margin-top:6px">Poslouchej otázku a zadej rok.</p></div>
+  <form id="gf" style="display:flex;flex-direction:column;gap:12px" autocomplete="off">
+    <div class="guess"><input id="yr" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="rok" aria-label="Tvůj tip roku" value="${esc(typed)}" enterkeyhint="send">
+    <div class="era"><button type="button" data-bc="0" class="${bc?'':'on'}">n. l.</button><button type="button" data-bc="1" class="${bc?'on':''}">př. n. l.</button></div></div>
+    ${err?`<p class="err" role="alert">${esc(err)}</p>`:''}
+    <button class="btn" type="submit">Odeslat tip</button>
+  </form>`;
+}
+function board(rows,round){
+  let rank=0,prev=null;
+  return `<ol class="board">${rows.map((r,k)=>{if(r.tot!==prev){rank=k+1;prev=r.tot}const l=round?r.last:null;
+    return `<li class="${rank===1?'lead1':''}${r.me?' me':''}"><span class="rk">${rank}.</span><span class="nm">${esc(r.name)}${l?`<small>${l.g==null?'bez tipu':'tip '+fy(l.g)+' · '+off(l.d)}</small>`:''}</span><span class="rp">${l?'+'+l.p:''}</span><b>${r.tot}</b></li>`}).join('')}</ol>`;
+}
+function reveal(){
+  const m=V.mine;
+  return `${head()}<div class="res pop"><p class="muted">Správně je</p><div class="yr">${fy(V.year)}</div>
+  <p class="lead" style="margin-top:6px">${!m||m.g==null?'Tentokrát bez tipu':`Tvůj tip ${fy(m.g)} · ${off(m.d)}`} <b style="color:var(--sun)">+${m?m.p:0}</b></p></div>
+  <h2>Žebříček po ${V.round}. kole</h2>${board(V.board,true)}
+  <p class="muted center">Další otázka přijde od hostitele.</p>`;
+}
+function over(){
+  const b=V.board||[],top=b[0]?.tot,w=b.filter(r=>r.tot===top).map(r=>esc(r.name)),myRank=b.findIndex(r=>r.me)+1;
+  return `<div class="center" style="padding-top:12px"><p class="muted">Konec hry · ${w.length>1?'remíza':'vítězí'}</p><h1 style="color:var(--sun)">${w.join(' a ')}</h1>
+  ${myRank?`<p class="lead" style="margin-top:8px">Ty jsi ${myRank}. s ${V.me.tot} body</p>`:''}</div>${board(b,false)}
+  <p class="muted center">Pokud hostitel spustí novou hru se stejnými hráči, budeš v ní automaticky.</p>`;
+}
+function setupWait(){
+  return `${head()}<div class="wait"><div class="dots"><i></i><i></i><i></i></div><h2>Hostitel chystá hru</h2><p class="lead">Chvilku strpení.</p></div>`;
+}
+function render(force){
+  if(!V)return;
+  const k=JSON.stringify([V.phase,V.round,V.guess,V.me?.name,V.me?.tot,V.names,V.full,V.board&&V.board.map(r=>[r.name,r.tot]),err,editing,!!V.deadline]);
+  if(k===key&&!force){tick();return}
+  key=k;
+  const view=V.phase==='join'?join:{lobby,question,reveal,over,setup:setupWait}[V.phase]||setupWait;
+  app.innerHTML=view();
+  const f=document.getElementById('yr')||document.getElementById('nm');
+  if(f&&(V.phase==='join'||V.phase==='question'))f.focus({preventScroll:true});
+  tick();
+}
+function tick(){
+  const bar=document.getElementById('tbar'),t=document.getElementById('tnum');
+  if(!bar||!V||!V.deadline)return;
+  const left=V.deadline-(Date.now()+skew),tot=Math.max(1,(V.deadline-V.startAt));
+  bar.style.width=Math.max(0,Math.min(100,left/tot*100))+'%';bar.classList.toggle('low',left<5000);
+  t.textContent=Math.max(0,Math.ceil(left/1000))+' s';
+}
+setInterval(tick,250);
+
+function connect(){
+  if(es)es.close();
+  es=new EventSource('/api/events?id='+encodeURIComponent(id));
+  es.onmessage=e=>{
+    const prev=V;V=JSON.parse(e.data);skew=V.now-Date.now();net.classList.remove('show');
+    if(V.deadline&&(!prev||prev.round!==V.round||!prev.deadline))V.startAt=Date.now()+skew;else if(prev)V.startAt=prev.startAt;
+    if(prev&&prev.round!==V.round){typed='';bc=false;editing=false;err=''}
+    if(V.phase==='join'&&id){id='';ls('kdy-hrac-id',null)}
+    render();
+  };
+  es.onerror=()=>net.classList.add('show');
+}
+
+app.addEventListener('submit',async e=>{
+  e.preventDefault();
+  if(e.target.id==='jf'){
+    name=document.getElementById('nm').value.trim();
+    if(!name){err='Napiš své jméno.';render(true);return}
+    try{const r=await post('/api/join',{name,id});id=r.id;ls('kdy-hrac-id',id);ls('kdy-hrac-jmeno',name);err='';editing=false;connect()}
+    catch(x){err=x.message;render(true)}
+  }
+  if(e.target.id==='gf'){
+    const v=parseInt(typed,10);
+    if(isNaN(v)){err='Napiš rok.';render(true);return}
+    try{await post('/api/guess',{id,g:bc?-v:v});err='';editing=false;render(true)}
+    catch(x){err=x.message;render(true)}
+  }
+});
+app.addEventListener('input',e=>{
+  if(e.target.id==='yr'){e.target.value=e.target.value.replace(/\D/g,'');typed=e.target.value}
+  if(e.target.id==='nm')name=e.target.value;
+});
+app.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.bc!=null){bc=b.dataset.bc==='1';render(true);return}
+  if(b.id==='change'){editing=true;typed=String(Math.abs(V.guess));bc=V.guess<0;render(true)}
+  if(b.id==='rename'){V={...V,phase:'join'};key='';render(true)}
+});
+connect();
+}
+</script>
+</body>
+</html>

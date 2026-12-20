@@ -73,7 +73,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-of
 @media (prefers-reduced-motion:reduce){.pop{animation:none}}
 .lbl{color:#aebbd0;font-size:14px;margin:0 0 8px}
 .seg{display:flex;background:rgba(0,0,0,.22);border-radius:16px;padding:4px}
-.seg button{flex:1;background:none;color:#cfd8e6;font-weight:700;border-radius:12px}
+.seg button{flex:1;padding:0 8px;background:none;color:#cfd8e6;font-weight:700;border-radius:12px}
 .seg button.on{background:#fff;color:var(--ink)}
 .step{display:flex;align-items:center;gap:14px}
 .step button{width:52px;padding:0;background:rgba(255,255,255,.12);color:#fff;font-size:24px;font-weight:700}
@@ -106,6 +106,8 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-of
 .slot .st b{display:block;overflow-wrap:anywhere}.slot small{color:#aebbd0;font-size:14px}
 .sb{display:flex;gap:8px}.sb button{flex:1;min-width:0}.btn.sm{min-height:48px;font-size:16px;box-shadow:0 3px 0 #b8323f}
 .ghost.warn{background:#ffb3ba;color:#5a0e17}
+.howto{margin:0;padding:14px 16px 14px 36px;background:rgba(255,255,255,.08);border-radius:14px;display:flex;flex-direction:column;gap:8px}
+.howto code{background:rgba(0,0,0,.3);padding:1px 6px;border-radius:6px;font-size:14px;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -238,6 +240,18 @@ function board(m,round){
 
 const recLine=()=>rec.avg||rec.streak?`<p class="muted" style="text-align:center;margin:0">Rekordy: průměr <b style="color:#fff">${rec.avg}</b> b. na kartu · série <b style="color:#fff">${rec.streak}</b> tipů za 50+ bodů</p>`:'';
 
+const onServer=location.pathname==='/hra';
+function onlineBox(){
+  const intro='<p class="lead">Každý hráč si naskenuje QR kód svým telefonem a zadá jméno. Otázky vidíš jen ty a čteš je nahlas, hráči jen zadávají rok a vidí žebříček. Funguje jen v tvé Wi-Fi, bez internetu.</p>';
+  if(onServer)return intro+'<a class="btn" href="/" style="display:flex;align-items:center;justify-content:center;text-decoration:none">Otevřít online hru</a>';
+  return intro+`<ol class="howto">
+    <li>Do Androidu nainstaluj aplikaci <b>Termux</b> (z F-Droidu).</li>
+    <li>V Termuxu jednou spusť <code>pkg install nodejs</code> a <code>termux-setup-storage</code>.</li>
+    <li>Stáhni soubor <b>kdy-to-bylo-server.js</b> do složky Stažené.</li>
+    <li>Spusť <code>node ~/storage/downloads/kdy-to-bylo-server.js</code></li>
+    <li>V prohlížeči telefonu otevři <b>http://localhost:8080</b> – ukáže se příprava online hry.</li></ol>
+    <p class="muted">Hráči musí být ve stejné Wi-Fi, nebo připojení na hotspot z tvého telefonu. Server zatím nejde spustit na iPhonu.</p>`;
+}
 function menu(){
   const ex=[CARDS[47],CARDS[65],CARDS[87]],multi=S.mode==='multi';
   const gs=S.games.slice().sort((a,b)=>b.upd-a.upd);
@@ -245,13 +259,14 @@ function menu(){
   <div><h1>Kdy to bylo?</h1><p class="lead">Přečti si událost a tipni rok. Přesná trefa dá 100 bodů, čím víc vedle, tím míň. Karty jdou donekonečna – ${CARDS.length} událostí.</p></div>
   ${gs.length?'':`<div class="fan" aria-hidden="true">${ex.map((c,k)=>`<div class="card" style="transform:rotate(${(k-1)*9}deg) translateX(${(k-1)*30}%);z-index:${k===1?2:1}">${catTag(c.c)}<div class="ev">${esc(c.t)}</div><div class="yr">${k===1?'?':fy(c.y)}</div></div>`).join('')}</div>`}
   ${gs.length?`<div><h2 class="bh">Rozehrané hry</h2><ul class="slots">${gs.map(gameRow).join('')}</ul></div><h2 class="bh">Nová hra</h2>`:''}
-  <div class="seg" role="group" aria-label="Režim"><button data-mode="solo" class="${multi?'':'on'}">Sám</button><button data-mode="multi" class="${multi?'on':''}">Více hráčů</button></div>
+  <div class="seg" role="group" aria-label="Režim">${[['solo','Sám'],['multi','Více hráčů'],['online','Online']].map(([m,t])=>`<button data-mode="${m}" class="${S.mode===m?'on':''}" aria-pressed="${S.mode===m}">${t}</button>`).join('')}</div>
   ${multi?`<div><p class="lbl">Počet hráčů</p><div class="step"><button data-np="-1" aria-label="Méně hráčů">−</button><span>${hr(S.np)}</span><button data-np="1" aria-label="Více hráčů">+</button></div></div>
   <div><p class="lbl">Jména</p><div class="names">${S.names.slice(0,S.np).map((n,i)=>`<input id="n${i}" data-n="${i}" value="${esc(n)}" maxlength="16" aria-label="Jméno hráče ${i+1}" placeholder="Hráč ${i+1}">`).join('')}</div></div>`:''}
+  ${S.mode==='online'?onlineBox():`
   <div><p class="lbl">Čas na tip</p><div class="chips">${LIMITS.map(l=>`<button data-lim="${l}" class="${S.limit===l?'on':''}" aria-pressed="${S.limit===l}">${l?l+' s':'Bez limitu'}</button>`).join('')}</div></div>
   <div><p class="lbl">Témata</p><div class="chips">${Object.keys(CAT).map(k=>`<button data-cat="${k}" class="${S.cats.includes(k)?'on':''}" aria-pressed="${S.cats.includes(k)}">${IC[k]}${CAT[k][0]}</button>`).join('')}</div></div>
   <button class="btn" id="${multi?'mgo':'go'}">${gs.length?'Začít novou hru':'Hrát'}</button>
-  ${multi?'':recLine()}
+  ${multi?'':recLine()}`}
   </div>`;
 }
 function play(){
