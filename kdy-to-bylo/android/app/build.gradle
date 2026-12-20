@@ -1,0 +1,62 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Stránky hry se při sestavení zkopírují z ../../ (stejné soubory jako web a server pro Termux).
+def wwwDir = layout.buildDirectory.dir('generated/www-assets')
+def copyWww = tasks.register('copyWww', Copy) {
+    from('../../online') { include 'host.html', 'hrac.html', 'styl.css' }
+    from('../../online/vendor') { include 'qrcode.js' }
+    from('../..') { include 'index.html', 'udalosti.js' }
+    into wwwDir.map { it.dir('www') }
+}
+
+android {
+    namespace 'cz.kdytobylo'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'cz.kdytobylo.hra'
+        minSdk 26
+        targetSdk 35
+        def run = (System.getenv('GITHUB_RUN_NUMBER') ?: '1') as int
+        versionCode run
+        versionName "1.0.${run}"
+    }
+
+    // Veřejný klíč jen pro tuto hobby hru: díky stejnému podpisu jde novou verzi nainstalovat přes starou.
+    signingConfigs {
+        hra {
+            storeFile file('kdy-to-bylo.keystore')
+            storePassword 'kdytobylo'
+            keyAlias 'kdytobylo'
+            keyPassword 'kdytobylo'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.hra
+        }
+        debug {
+            signingConfig signingConfigs.hra
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    sourceSets {
+        main.assets.srcDirs += wwwDir.get().asFile
+    }
+
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+}
+
+tasks.named('preBuild') { dependsOn copyWww }

@@ -1,0 +1,48 @@
+name: Kdy to bylo – Android APK
+
+on:
+  push:
+    paths:
+      - 'kdy-to-bylo/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.11.1
+
+      - name: Sestavit APK
+        working-directory: kdy-to-bylo/android
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Připravit soubor
+        run: cp kdy-to-bylo/android/app/build/outputs/apk/release/app-release.apk kdy-to-bylo.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kdy-to-bylo-apk
+          path: kdy-to-bylo.apk
+
+      - name: Vydat ke stažení
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete kdy-to-bylo-android --yes --cleanup-tag || true
+          gh release create kdy-to-bylo-android kdy-to-bylo.apk \
+            --target "$GITHUB_SHA" \
+            --title "Kdy to bylo? – Android aplikace" \
+            --notes "Stáhni kdy-to-bylo.apk do telefonu a nainstaluj. Sestaveno z ${GITHUB_REF_NAME} (${GITHUB_SHA::7})."

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Kdy to bylo?</string>
+    <color name="pozadi">#10243E</color>
+    <style name="Hra" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/pozadi</item>
+        <item name="android:statusBarColor">@color/pozadi</item>
+        <item name="android:navigationBarColor">@color/pozadi</item>
+    </style>
+</resources>

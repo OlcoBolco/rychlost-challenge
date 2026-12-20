@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dvě karty s otazníkem; obsah je uvnitř bezpečné zóny adaptivní ikony (108 × 108). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#C9C1B0"
+        android:pathData="M31,37 L63,31 L70,74 L38,80 Z" />
+    <path
+        android:fillColor="#F6F1E6"
+        android:pathData="M42,30 L74,30 Q77,30 77,33 L77,77 Q77,80 74,80 L42,80 Q39,80 39,77 L39,33 Q39,30 42,30 Z" />
+    <path
+        android:strokeColor="#FF5C6C"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M51,47 A7,7 0 1,1 62,52 Q58,54 58,59" />
+    <path
+        android:fillColor="#FF5C6C"
+        android:pathData="M58,64 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0" />
+</vector>

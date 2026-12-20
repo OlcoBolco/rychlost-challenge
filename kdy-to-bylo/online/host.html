@@ -30,7 +30,7 @@ const saveP=()=>ls('kdy-online-nast',P);
 async function cmd(name,b={}){
   try{const r=await fetch('/api/host/'+name,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
     if(!r.ok){const e=await r.json().catch(()=>({}));alertBox(e.error||'Něco se nepovedlo')}}
-  catch(e){alertBox('Server neodpovídá – běží ještě v Termuxu?')}
+  catch(e){alertBox('Server neodpovídá – je aplikace pořád otevřená?')}
 }
 function alertBox(t){net.textContent=t;net.classList.add('show');setTimeout(()=>net.classList.remove('show'),3500)}
 
@@ -146,7 +146,7 @@ function connect(){
 fetch('/api/ping').then(r=>r.json()).then(r=>{
   if(!r.host){location.href='/hrac';return}
   connect();
-}).catch(()=>{app.innerHTML='<h1>Server neběží</h1><p class="lead">Spusť v Termuxu příkaz <b>node kdy-to-bylo-server.js</b> a obnov stránku.</p>'});
+}).catch(()=>{app.innerHTML='<h1>Server neběží</h1><p class="lead">Otevři aplikaci Kdy to bylo? (nebo v Termuxu spusť <b>node kdy-to-bylo-server.js</b>) a obnov stránku.</p>'});
 }
 </script>
 </body>

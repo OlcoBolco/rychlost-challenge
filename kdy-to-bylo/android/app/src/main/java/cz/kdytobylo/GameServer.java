@@ -1,0 +1,539 @@
+package cz.kdytobylo;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.NetworkInterface;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import java.security.SecureRandom;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Online hra „Kdy to bylo?“ po místní Wi-Fi: malý HTTP server bez závislostí.
+ * Stejná logika i API jako online/server.js. Nepoužívá nic z Androidu, takže jde spustit i na počítači:
+ *   java cz.kdytobylo.GameServer <složka se soubory www> [port]
+ */
+public final class GameServer {
+
+    /** Odkud se berou soubory stránek (host.html, hrac.html, index.html, styl.css, qrcode.js, udalosti.js). */
+    public interface Assets { byte[] read(String name) throws IOException; }
+
+    private static final Map<String, String[]> FILES = new HashMap<>();
+    static {
+        FILES.put("/", new String[]{"host.html", "text/html"});
+        FILES.put("/hrac", new String[]{"hrac.html", "text/html"});
+        FILES.put("/hra", new String[]{"index.html", "text/html"});
+        FILES.put("/styl.css", new String[]{"styl.css", "text/css"});
+        FILES.put("/qrcode.js", new String[]{"qrcode.js", "text/javascript"});
+        FILES.put("/udalosti.js", new String[]{"udalosti.js", "text/javascript"});
+    }
+    private static final List<String> ALL_CATS = Arrays.asList("s", "c", "v", "k", "p", "j", "d", "h", "b");
+    private static final List<Integer> LIMITS = Arrays.asList(0, 15, 30, 60, 90);
+
+    private final Assets assets;
+    private final SecureRandom rnd = new SecureRandom();
+    private final ScheduledExecutorService sched = Executors.newScheduledThreadPool(1);
+    private final List<Client> clients = new CopyOnWriteArrayList<>();
+    private ServerSocket ss;
+    private int port;
+
+    // události
+    private final List<int[]> years = new ArrayList<>(); // [rok]
+    private final List<String[]> cards = new ArrayList<>(); // [téma, text, vysvětlivka]
+
+    // stav hry
+    private static final class Player { String id, name; int tot; int conns; }
+    private static final class Last { Integer g; Integer d; int p; }
+    private String phase;
+    private int max, limit, round;
+    private List<String> cats;
+    private final List<Player> players = new ArrayList<>();
+    private final List<Integer> deck = new ArrayList<>();
+    private Integer card;
+    private final Map<String, Integer> guesses = new HashMap<>();
+    private final Map<String, Last> last = new HashMap<>();
+    private Long deadline;
+    private ScheduledFuture<?> timer;
+
+    public GameServer(Assets assets) throws IOException {
+        this.assets = assets;
+        loadCards();
+        reset();
+    }
+
+    public int port() { return port; }
+
+    // ---------- události ----------
+    private void loadCards() throws IOException {
+        String src = new String(assets.read("udalosti.js"), StandardCharsets.UTF_8);
+        int a = src.indexOf('[', src.indexOf("UDALOSTI"));
+        int b = src.lastIndexOf(']');
+        List<?> list = (List<?>) Json.parse(src.substring(a, b + 1));
+        for (Object o : list) {
+            List<?> e = (List<?>) o;
+            years.add(new int[]{((Double) e.get(0)).intValue()});
+            cards.add(new String[]{(String) e.get(1), (String) e.get(2), e.size() > 3 ? (String) e.get(3) : null});
+        }
+    }
+
+    // ---------- logika hry ----------
+    private void reset() {
+        phase = "setup"; max = 4; cats = new ArrayList<>(ALL_CATS); limit = 0;
+        players.clear(); deck.clear(); card = null; round = 0; guesses.clear(); last.clear(); deadline = null;
+    }
+
+    static int pts(int d) { return (int) Math.round(100 * Math.exp(-d / 25.0)); }
+
+    private int draw() {
+        if (deck.isEmpty()) {
+            for (int i = 0; i < cards.size(); i++)
+                if (cats.contains(cards.get(i)[0]) && (card == null || i != card)) deck.add(i);
+            if (deck.isEmpty()) for (int i = 0; i < cards.size(); i++) deck.add(i);
+            Collections.shuffle(deck, rnd);
+        }
+        return deck.remove(deck.size() - 1);
+    }
+
+    private void cancelTimer() { if (timer != null) { timer.cancel(false); timer = null; } }
+
+    private void ask() {
+        card = draw(); round++; guesses.clear(); last.clear(); phase = "question";
+        cancelTimer();
+        deadline = limit > 0 ? System.currentTimeMillis() + limit * 1000L : null;
+        if (limit > 0) timer = sched.schedule(() -> { synchronized (this) { reveal(); push(); } }, limit * 1000L + 300, TimeUnit.MILLISECONDS);
+    }
+
+    private void reveal() {
+        if (!"question".equals(phase)) return;
+        cancelTimer();
+        int y = years.get(card)[0];
+        for (Player p : players) {
+            Integer g = guesses.get(p.id);
+            Last r = new Last();
+            if (g != null) { r.g = g; r.d = Math.abs(g - y); r.p = pts(r.d); }
+            p.tot += r.p;
+            last.put(p.id, r);
+        }
+        phase = "reveal"; deadline = null;
+    }
+
+    private Map<String, Object> lastMap(Last l) {
+        if (l == null) return null;
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("g", l.g); m.put("p", l.p); m.put("d", l.d);
+        return m;
+    }
+
+    private List<Player> sorted() {
+        List<Player> s = new ArrayList<>(players);
+        s.sort((a, b) -> b.tot - a.tot);
+        return s;
+    }
+
+    private Player find(String id) {
+        if (id == null) return null;
+        for (Player p : players) if (p.id.equals(id)) return p;
+        return null;
+    }
+
+    private boolean open() { return "reveal".equals(phase) || "over".equals(phase); }
+
+    private synchronized Map<String, Object> hostView() {
+        Map<String, Object> v = new LinkedHashMap<>();
+        v.put("role", "host"); v.put("phase", phase); v.put("max", max); v.put("cats", new ArrayList<>(cats));
+        v.put("limit", limit); v.put("round", round); v.put("deadline", deadline); v.put("now", System.currentTimeMillis());
+        List<Object> ps = new ArrayList<>();
+        for (Player p : players) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", p.id); m.put("name", p.name); m.put("tot", p.tot);
+            m.put("answered", guesses.containsKey(p.id)); m.put("online", p.conns > 0);
+            ps.add(m);
+        }
+        v.put("players", ps);
+        if (card != null) {
+            String[] c = cards.get(card);
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("c", c[0]); m.put("t", c[1]);
+            m.put("y", open() ? years.get(card)[0] : null); m.put("e", open() ? c[2] : null);
+            v.put("card", m);
+        } else v.put("card", null);
+        if (open()) {
+            List<Object> b = new ArrayList<>();
+            for (Player p : sorted()) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("id", p.id); m.put("name", p.name); m.put("tot", p.tot); m.put("last", lastMap(last.get(p.id)));
+                b.add(m);
+            }
+            v.put("board", b);
+        } else v.put("board", null);
+        v.put("port", port);
+        List<Object> ad = new ArrayList<>();
+        for (String[] a : lanAddrs()) { Map<String, Object> m = new LinkedHashMap<>(); m.put("ip", a[0]); m.put("name", a[1]); ad.add(m); }
+        v.put("addrs", ad);
+        v.put("total", cards.size());
+        return v;
+    }
+
+    private synchronized Map<String, Object> playerView(String id) {
+        Map<String, Object> v = new LinkedHashMap<>();
+        v.put("role", "player");
+        Player me = find(id);
+        if (me == null) {
+            v.put("phase", "join"); v.put("full", players.size() >= max);
+            v.put("open", !"setup".equals(phase) && !"over".equals(phase));
+            return v;
+        }
+        v.put("phase", phase); v.put("round", round); v.put("deadline", deadline); v.put("now", System.currentTimeMillis());
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", me.id); m.put("name", me.name); m.put("tot", me.tot);
+        v.put("me", m);
+        v.put("guess", guesses.get(id));
+        v.put("year", open() && card != null ? years.get(card)[0] : null);
+        v.put("mine", open() ? lastMap(last.get(id)) : null);
+        if (open()) {
+            List<Object> b = new ArrayList<>();
+            for (Player p : sorted()) {
+                Map<String, Object> r = new LinkedHashMap<>();
+                r.put("name", p.name); r.put("tot", p.tot); r.put("last", lastMap(last.get(p.id))); r.put("me", p.id.equals(id));
+                b.add(r);
+            }
+            v.put("board", b);
+        } else v.put("board", null);
+        List<Object> names = new ArrayList<>();
+        for (Player p : players) names.add(p.name);
+        v.put("names", names);
+        return v;
+    }
+
+    private String cleanName(Object n, Player own) {
+        String s = n == null ? "" : String.valueOf(n);
+        s = s.replaceAll("[\\u0000-\\u001f<>]", "").trim();
+        if (s.length() > 16) s = s.substring(0, 16).trim();
+        if (s.isEmpty()) s = "Hráč";
+        if (taken(s, own)) { int i = 2; while (taken(s + " " + i, own)) i++; s = s + " " + i; }
+        return s;
+    }
+
+    private boolean taken(String x, Player own) {
+        for (Player p : players) if (p != own && p.name.equalsIgnoreCase(x)) return true;
+        return false;
+    }
+
+    private String newId() {
+        byte[] b = new byte[9];
+        rnd.nextBytes(b);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(b);
+    }
+
+    private static int num(Object o, int def) { return o instanceof Number ? ((Number) o).intValue() : def; }
+
+    private synchronized String hostCmd(String name, Map<String, Object> b) {
+        switch (name) {
+            case "prepare": {
+                max = Math.min(12, Math.max(1, num(b.get("max"), 4)));
+                List<String> cs = new ArrayList<>();
+                if (b.get("cats") instanceof List) for (Object o : (List<?>) b.get("cats"))
+                    if (o instanceof String && ((String) o).matches("[a-z]")) cs.add((String) o);
+                if (!cs.isEmpty()) cats = cs;
+                int l = num(b.get("limit"), 0);
+                limit = LIMITS.contains(l) ? l : 0;
+                deck.clear(); card = null; round = 0; guesses.clear(); last.clear();
+                if (Boolean.TRUE.equals(b.get("keepPlayers"))) { for (Player p : players) p.tot = 0; }
+                else players.clear();
+                while (players.size() > max) players.remove(players.size() - 1);
+                phase = "lobby";
+                return null;
+            }
+            case "start": if (!players.isEmpty()) ask(); return null;
+            case "next": if ("reveal".equals(phase) || "lobby".equals(phase)) ask(); return null;
+            case "reveal": reveal(); return null;
+            case "end": cancelTimer(); if ("question".equals(phase)) reveal(); phase = "over"; deadline = null; return null;
+            case "setup": cancelTimer(); phase = "setup"; return null;
+            case "reset": {
+                cancelTimer();
+                int m = max, lm = limit; List<String> cs = cats;
+                reset(); max = m; limit = lm; cats = cs;
+                return null;
+            }
+            case "kick": {
+                Object id = b.get("id");
+                players.removeIf(p -> p.id.equals(id));
+                if (id != null) guesses.remove(String.valueOf(id));
+                return null;
+            }
+            default: return "Neznámý příkaz";
+        }
+    }
+
+    // ---------- adresy v místní síti ----------
+    private List<String[]> addrCache;
+    private long addrAt;
+
+    private static int rank(String n) {
+        if (n.matches("(?i)^(wlan|ap|swlan|softap|en|eth|wl).*")) return 0;
+        if (n.matches("(?i).*(rmnet|ccmni|pdp|tun|docker|br-|veth).*")) return 2;
+        return 1;
+    }
+
+    synchronized List<String[]> lanAddrs() {
+        if (addrCache != null && System.currentTimeMillis() - addrAt < 10000) return addrCache;
+        List<String[]> found = new ArrayList<>();
+        try {
+            for (NetworkInterface ni : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                try { if (!ni.isUp()) continue; } catch (Exception e) { continue; }
+                for (InetAddress a : Collections.list(ni.getInetAddresses())) {
+                    if (a instanceof Inet4Address && a.isSiteLocalAddress()) {
+                        String ip = a.getHostAddress();
+                        boolean dup = false;
+                        for (String[] f : found) if (f[0].equals(ip)) dup = true;
+                        if (!dup) found.add(new String[]{ip, ni.getName()});
+                    }
+                }
+            }
+        } catch (Exception ignored) { }
+        found.sort((x, y) -> rank(x[1]) - rank(y[1]));
+        addrCache = found; addrAt = System.currentTimeMillis();
+        return found;
+    }
+
+    private boolean isLocal(Socket s) {
+        InetAddress a = s.getInetAddress();
+        if (a == null) return false;
+        if (a.isLoopbackAddress()) return true;
+        String ip = a.getHostAddress();
+        for (String[] x : lanAddrs()) if (x[0].equals(ip)) return true;
+        return false;
+    }
+
+    // ---------- živé aktualizace (Server-Sent Events) ----------
+    private static final class Client { final OutputStream out; final boolean host; final String id;
+        Client(OutputStream out, boolean host, String id) { this.out = out; this.host = host; this.id = id; } }
+
+    private void push() {
+        for (Client c : clients) {
+            String data = Json.write(c.host ? hostView() : playerView(c.id));
+            send(c, "data: " + data + "\n\n");
+        }
+    }
+
+    private void send(Client c, String s) {
+        try {
+            synchronized (c) { c.out.write(s.getBytes(StandardCharsets.UTF_8)); c.out.flush(); }
+        } catch (IOException e) { clients.remove(c); }
+    }
+
+    // ---------- HTTP ----------
+    /** Spustí server na prvním volném portu od 8080. */
+    public void start() throws IOException {
+        IOException err = null;
+        for (int p = 8080; p < 8090; p++) {
+            try { start(p); return; } catch (IOException e) { err = e; }
+        }
+        throw err;
+    }
+
+    public void start(int p) throws IOException {
+        ServerSocket s = new ServerSocket();
+        s.setReuseAddress(true);
+        s.bind(new InetSocketAddress("0.0.0.0", p));
+        ss = s; port = p;
+        Thread t = new Thread(this::acceptLoop, "kdy-to-bylo-server");
+        t.setDaemon(true);
+        t.start();
+        sched.scheduleAtFixedRate(() -> { for (Client c : clients) send(c, ": ping\n\n"); }, 20, 20, TimeUnit.SECONDS);
+    }
+
+    public void stop() {
+        try { if (ss != null) ss.close(); } catch (IOException ignored) { }
+        sched.shutdownNow();
+    }
+
+    private void acceptLoop() {
+        while (!ss.isClosed()) {
+            try {
+                Socket s = ss.accept();
+                Thread t = new Thread(() -> handle(s), "kdy-to-bylo-spojeni");
+                t.setDaemon(true);
+                t.start();
+            } catch (IOException e) {
+                if (ss.isClosed()) return;
+            }
+        }
+    }
+
+    private static String readLine(InputStream in) throws IOException {
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        int c;
+        while ((c = in.read()) != -1) {
+            if (c == '\n') break;
+            if (c != '\r') b.write(c);
+            if (b.size() > 8192) throw new IOException("Řádek je moc dlouhý");
+        }
+        if (c == -1 && b.size() == 0) return null;
+        return new String(b.toByteArray(), StandardCharsets.ISO_8859_1);
+    }
+
+    private static void respond(OutputStream out, int code, String type, byte[] body, String extra) throws IOException {
+        String status = code == 200 ? "OK" : code == 302 ? "Found" : code == 403 ? "Forbidden" : code == 404 ? "Not Found" : code == 409 ? "Conflict" : "Bad Request";
+        String h = "HTTP/1.1 " + code + " " + status + "\r\n"
+            + "Content-Type: " + type + "\r\n"
+            + "Content-Length: " + body.length + "\r\n"
+            + "Cache-Control: no-store\r\nConnection: close\r\n" + (extra == null ? "" : extra) + "\r\n";
+        out.write(h.getBytes(StandardCharsets.ISO_8859_1));
+        out.write(body);
+        out.flush();
+    }
+
+    private static void json(OutputStream out, int code, Object o) throws IOException {
+        respond(out, code, "application/json; charset=utf-8", Json.write(o).getBytes(StandardCharsets.UTF_8), null);
+    }
+
+    private static Map<String, Object> err(String msg) { Map<String, Object> m = new LinkedHashMap<>(); m.put("error", msg); return m; }
+    private static Map<String, Object> ok() { Map<String, Object> m = new LinkedHashMap<>(); m.put("ok", true); return m; }
+
+    private void handle(Socket s) {
+        try (Socket sock = s) {
+            sock.setSoTimeout(30000);
+            InputStream in = sock.getInputStream();
+            OutputStream out = sock.getOutputStream();
+            String line = readLine(in);
+            if (line == null) return;
+            String[] parts = line.split(" ");
+            if (parts.length < 2) return;
+            String method = parts[0], target = parts[1];
+            int len = 0;
+            String h;
+            while ((h = readLine(in)) != null && !h.isEmpty()) {
+                int i = h.indexOf(':');
+                if (i > 0 && h.substring(0, i).trim().equalsIgnoreCase("content-length")) len = Integer.parseInt(h.substring(i + 1).trim());
+            }
+            String path = target, query = "";
+            int q = target.indexOf('?');
+            if (q >= 0) { path = target.substring(0, q); query = target.substring(q + 1); }
+            Map<String, String> qs = new HashMap<>();
+            for (String kv : query.split("&")) {
+                int e = kv.indexOf('=');
+                if (e > 0) qs.put(URLDecoder.decode(kv.substring(0, e), "UTF-8"), URLDecoder.decode(kv.substring(e + 1), "UTF-8"));
+            }
+
+            if ("GET".equals(method) && FILES.containsKey(path)) {
+                if ("/".equals(path) && !isLocal(sock)) { respond(out, 302, "text/plain", new byte[0], "Location: /hrac\r\n"); return; }
+                String[] f = FILES.get(path);
+                respond(out, 200, f[1] + "; charset=utf-8", assets.read(f[0]), null);
+                return;
+            }
+            if ("/api/ping".equals(path)) {
+                Map<String, Object> m = ok(); m.put("host", isLocal(sock));
+                json(out, 200, m); return;
+            }
+            if ("/api/events".equals(path)) {
+                boolean host = "host".equals(qs.get("role"));
+                if (host && !isLocal(sock)) { json(out, 403, err("Jen pro hostitele")); return; }
+                sock.setSoTimeout(0);
+                out.write(("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\nConnection: keep-alive\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1));
+                out.flush();
+                String id = qs.getOrDefault("id", "");
+                Client c = new Client(out, host, id);
+                synchronized (this) { Player me = find(id); if (me != null) me.conns++; }
+                clients.add(c);
+                push();
+                try { while (in.read() != -1) { /* čekáme na odpojení */ } } catch (IOException ignored) { }
+                clients.remove(c);
+                synchronized (this) { Player me = find(id); if (me != null) me.conns = Math.max(0, me.conns - 1); }
+                push();
+                return;
+            }
+            if (!"POST".equals(method)) { json(out, 404, err("Nenalezeno")); return; }
+            if (len > 4000) { json(out, 400, err("Chybný požadavek")); return; }
+            byte[] buf = new byte[len];
+            int r = 0;
+            while (r < len) { int n = in.read(buf, r, len - r); if (n < 0) break; r += n; }
+            Map<String, Object> b;
+            try {
+                Object o = len == 0 ? new LinkedHashMap<String, Object>() : Json.parse(new String(buf, 0, r, StandardCharsets.UTF_8));
+                if (!(o instanceof Map)) throw new IllegalArgumentException();
+                @SuppressWarnings("unchecked") Map<String, Object> mm = (Map<String, Object>) o;
+                b = mm;
+            } catch (RuntimeException e) { json(out, 400, err("Chybný požadavek")); return; }
+
+            if (path.startsWith("/api/host/")) {
+                if (!isLocal(sock)) { json(out, 403, err("Hru může řídit jen hostitel")); return; }
+                String e = hostCmd(path.substring(10), b);
+                if (e != null) { json(out, 404, err(e)); return; }
+                push(); json(out, 200, ok()); return;
+            }
+            if ("/api/join".equals(path)) {
+                Map<String, Object> res;
+                int code = 200;
+                synchronized (this) {
+                    Player me = find(b.get("id") instanceof String ? (String) b.get("id") : null);
+                    if (me != null) {
+                        me.name = cleanName(b.get("name") != null ? b.get("name") : me.name, me);
+                        res = new LinkedHashMap<>(); res.put("id", me.id);
+                    } else if ("setup".equals(phase) || "over".equals(phase)) {
+                        code = 409; res = err("Hostitel ještě nepřipravil hru. Zkus to za chvíli.");
+                    } else if (players.size() >= max) {
+                        code = 409; res = err("Hra je plná.");
+                    } else {
+                        me = new Player(); me.id = newId(); me.name = cleanName(b.get("name"), me);
+                        players.add(me);
+                        res = new LinkedHashMap<>(); res.put("id", me.id);
+                    }
+                }
+                if (code == 200) push();
+                json(out, code, res); return;
+            }
+            if ("/api/guess".equals(path)) {
+                int code = 200; Map<String, Object> res;
+                synchronized (this) {
+                    Player me = find(b.get("id") instanceof String ? (String) b.get("id") : null);
+                    Object gv = b.get("g");
+                    if (me == null) { code = 404; res = err("Nejsi ve hře"); }
+                    else if (!"question".equals(phase)) { code = 409; res = err("Teď se netipuje"); }
+                    else if (!(gv instanceof Number) || Double.isNaN(((Number) gv).doubleValue()) || Math.abs(((Number) gv).doubleValue()) > 9999) { code = 400; res = err("Neplatný rok"); }
+                    else {
+                        guesses.put(me.id, (int) ((Number) gv).doubleValue());
+                        boolean all = true;
+                        for (Player p : players) if (!guesses.containsKey(p.id)) all = false;
+                        if (all) reveal();
+                        res = ok();
+                    }
+                }
+                if (code == 200) push();
+                json(out, code, res); return;
+            }
+            json(out, 404, err("Nenalezeno"));
+        } catch (Exception ignored) { }
+    }
+
+    // ---------- spuštění na počítači (pro testy) ----------
+    public static void main(String[] args) throws Exception {
+        String dir = args.length > 0 ? args[0] : ".";
+        GameServer g = new GameServer(name -> Files.readAllBytes(Paths.get(dir, name)));
+        if (args.length > 1) g.start(Integer.parseInt(args[1])); else g.start();
+        System.out.println("Kdy to bylo? běží na http://localhost:" + g.port());
+        for (String[] a : g.lanAddrs()) System.out.println("Hráči: http://" + a[0] + ":" + g.port() + "/hrac (" + a[1] + ")");
+        Thread.currentThread().join();
+    }
+}

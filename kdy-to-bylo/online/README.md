@@ -1,5 +1,7 @@
 # Kdy to bylo? – online hra po Wi-Fi
 
+> Nejjednodušší je Android aplikace: viz [../android/README.md](../android/README.md). Návod níže je pro Termux.
+
 Hostitel spustí na svém telefonu malý server. Ostatní hráči se připojí svými telefony přes QR kód ve stejné Wi-Fi.
 Otázky vidí jen hostitel a čte je nahlas, hráči jen zadávají rok a vidí žebříček. Nic se neposílá do internetu.
 

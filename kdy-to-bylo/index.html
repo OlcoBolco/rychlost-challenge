@@ -245,12 +245,10 @@ function onlineBox(){
   const intro='<p class="lead">Každý hráč si naskenuje QR kód svým telefonem a zadá jméno. Otázky vidíš jen ty a čteš je nahlas, hráči jen zadávají rok a vidí žebříček. Funguje jen v tvé Wi-Fi, bez internetu.</p>';
   if(onServer)return intro+'<a class="btn" href="/" style="display:flex;align-items:center;justify-content:center;text-decoration:none">Otevřít online hru</a>';
   return intro+`<ol class="howto">
-    <li>Do Androidu nainstaluj aplikaci <b>Termux</b> (z F-Droidu).</li>
-    <li>V Termuxu jednou spusť <code>pkg install nodejs</code> a <code>termux-setup-storage</code>.</li>
-    <li>Stáhni soubor <b>kdy-to-bylo-server.js</b> do složky Stažené.</li>
-    <li>Spusť <code>node ~/storage/downloads/kdy-to-bylo-server.js</code></li>
-    <li>V prohlížeči telefonu otevři <b>http://localhost:8080</b> – ukáže se příprava online hry.</li></ol>
-    <p class="muted">Hráči musí být ve stejné Wi-Fi, nebo připojení na hotspot z tvého telefonu. Server zatím nejde spustit na iPhonu.</p>`;
+    <li>Do Android telefonu stáhni aplikaci <a href="https://github.com/OlcoBolco/rychlost-challenge/releases/download/kdy-to-bylo-android/kdy-to-bylo.apk" target="_blank" rel="noopener"><b>kdy-to-bylo.apk</b></a>.</li>
+    <li>Otevři stažený soubor a nainstaluj ho (telefon se zeptá, jestli povolit instalaci z prohlížeče – povol).</li>
+    <li>Spusť aplikaci <b>Kdy to bylo?</b>, zvol <b>Online</b> a <b>Otevřít online hru</b>.</li></ol>
+    <p class="muted">Hráči musí být ve stejné Wi-Fi, nebo připojení na hotspot z tvého telefonu. Aplikaci nech během hry otevřenou. Jde jen na Androidu, hráči ale můžou mít jakýkoli telefon.</p>`;
 }
 function menu(){
   const ex=[CARDS[47],CARDS[65],CARDS[87]],multi=S.mode==='multi';
