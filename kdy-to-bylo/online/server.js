@@ -39,7 +39,7 @@ const newId = () => crypto.randomBytes(9).toString('base64url');
 // ---------- stav hry ----------
 let G;
 function reset() {
-  G = { phase: 'setup', max: 4, cats: ['s', 'c', 'v', 'k', 'p', 'j', 'd', 'h', 'b'], limit: 0,
+  G = { phase: 'setup', max: 4, cats: ['s', 'c', 'v', 'k', 'p', 'j', 'd', 'h', 'b', 'm', 'f', 'o', 'g', 'z', 'l', 'i'], limit: 0,
     players: [], deck: [], card: null, round: 0, guesses: {}, last: {}, deadline: null, img: null, gid: newId() };
 }
 reset();

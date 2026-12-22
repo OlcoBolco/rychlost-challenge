@@ -49,7 +49,7 @@ public final class GameServer {
         FILES.put("/udalosti.js", new String[]{"udalosti.js", "text/javascript"});
         FILES.put("/obrazky.js", new String[]{"obrazky.js", "text/javascript"});
     }
-    private static final List<String> ALL_CATS = Arrays.asList("s", "c", "v", "k", "p", "j", "d", "h", "b");
+    private static final List<String> ALL_CATS = Arrays.asList("s", "c", "v", "k", "p", "j", "d", "h", "b", "m", "f", "o", "g", "z", "l", "i");
     private static final List<Integer> LIMITS = Arrays.asList(0, 15, 30, 60, 90);
 
     private final Assets assets;

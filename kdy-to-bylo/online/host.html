@@ -14,7 +14,7 @@
 <script src="/qrcode.js"></script>
 <script>
 {
-const CAT={s:['Svět','#2f6fd6'],c:['Česko','#d23b4f'],v:['Věda a vynálezy','#16946b'],k:['Kultura a sport','#9a5bd0'],p:['Příroda a Země','#3c8a35'],j:['Jídlo a pití','#d9731c'],d:['Doprava','#1c86a8'],h:['Hry a hračky','#cf3f79'],b:['Slavné stavby','#7d6a50']};
+const CAT={s:['Svět','#2f6fd6'],c:['Česko','#d23b4f'],v:['Věda a vynálezy','#16946b'],k:['Umění a knihy','#9a5bd0'],p:['Příroda a Země','#3c8a35'],j:['Jídlo a pití','#d9731c'],d:['Doprava','#1c86a8'],h:['Hry a hračky','#cf3f79'],b:['Slavné stavby','#7d6a50'],m:['Hudba','#b8336a'],f:['Film','#5a6473'],o:['Vesmír','#4a3fb0'],g:['Sport','#c9541a'],z:['Zvířata','#6f8a1c'],l:['Zdraví a medicína','#c03a3a'],i:['Počítače a internet','#2b7d8f']};
 const LIMITS=[0,15,30,60,90];
 const app=document.getElementById('app'),net=document.getElementById('net');
 const esc=s=>String(s??'').replace(/[&<>"']/g,m=>'&#'+m.charCodeAt(0)+';');
@@ -25,6 +25,9 @@ const ls=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k))
 
 let V=null,skew=0,delAsk='';
 const P=Object.assign({max:4,cats:Object.keys(CAT),limit:0,ip:'',img:true},ls('kdy-online-nast')||{});
+const migCats=cats=>{const c=cats.slice(),add=(a,b)=>{if(c.some(k=>a.includes(k)))for(const k of b)if(!c.includes(k))c.push(k)};
+  add('k',['m','f','g']);add('c',['g']);add('v',['o','l','i']);add('p',['z']);return c};
+if((P.catsV||0)<3){P.cats=migCats(P.cats);P.catsV=3;ls('kdy-online-nast',P)}
 const saveP=()=>ls('kdy-online-nast',P);
 const games=()=>ls('kdy-online-hry')||[],tpls=()=>ls('kdy-online-sablony')||[];
 const kola=n=>n+' '+(n===1?'kolo':n<5?'kola':'kol');
@@ -62,7 +65,7 @@ const foto=cls=>V.img?`<img class="foto${cls||''}" src="${esc(V.img)}" alt="Fotk
 function autosave(){
   const g=V.save;if(!g)return;
   let list=games().filter(x=>x.gid!==g.gid);
-  if(V.phase==='reveal')list.unshift({...g,upd:Date.now()});
+  if(V.phase==='reveal')list.unshift({...g,upd:Date.now(),v3:1});
   else if(V.phase!=='over')return;
   ls('kdy-online-hry',list.slice(0,20));
 }
@@ -83,7 +86,7 @@ function savedLists(){
       const top=g.players.slice().sort((a,b)=>b.tot-a.tot)[0];
       return `<li><div class="si"><b>${g.players.map(p=>esc(p.name)).join(', ')||'Bez hráčů'}</b><small>${kola(g.round)}${top?` · vede ${esc(top.name)} (${top.tot} b.)`:''} · ${ago(g.upd)}</small></div>
         <button class="ghost" data-res="${esc(g.gid)}">Pokračovat</button>${delBtn('g',g.gid,'hru')}</li>`}).join('')}</ul></div>`:''}
-  ${ts.length?`<div><p class="lbl">Šablony</p><ul class="slist">${ts.map(t=>`<li><div class="si"><b>${esc(t.name)}</b><small>${t.names.length?t.names.map(esc).join(', '):hr(t.max)} · ${t.cats.length===9?'všechna témata':t.cats.map(c=>CAT[c]?.[0]).filter(Boolean).join(', ')}${t.limit?` · ${t.limit} s`:''}</small></div>
+  ${ts.length?`<div><p class="lbl">Šablony</p><ul class="slist">${ts.map(t=>`<li><div class="si"><b>${esc(t.name)}</b><small>${t.names.length?t.names.map(esc).join(', '):hr(t.max)} · ${t.cats.length===Object.keys(CAT).length?'všechna témata':t.cats.map(c=>CAT[c]?.[0]).filter(Boolean).join(', ')}${t.limit?` · ${t.limit} s`:''}</small></div>
         <button class="ghost" data-tpl="${esc(t.id)}">Použít</button>${delBtn('t',t.id,'šablonu')}</li>`).join('')}</ul></div>`:''}`;
 }
 
@@ -201,10 +204,10 @@ app.addEventListener('click',e=>{
   if(d.del){const [k,id]=d.del.split(':');
     if(k==='g')ls('kdy-online-hry',games().filter(g=>g.gid!==id));else ls('kdy-online-sablony',tpls().filter(t=>t.id!==id));
     delAsk='';render();return}
-  if(d.res){const g=games().find(x=>x.gid===d.res);if(g)cmd('restore',{snap:g});return}
+  if(d.res){const g=games().find(x=>x.gid===d.res);if(g)cmd('restore',{snap:{...g,cats:g.v3?g.cats:migCats(g.cats||[])}});return}
   if(d.tpl){const t=tpls().find(x=>x.id===d.tpl);if(!t)return;
-    Object.assign(P,{max:t.max,cats:t.cats.slice(),limit:t.limit});saveP();
-    cmd('prepare',{max:t.max,cats:t.cats,limit:t.limit,names:t.names});return}
+    const tc=t.v3?t.cats.slice():migCats(t.cats);Object.assign(P,{max:t.max,cats:tc,limit:t.limit});saveP();
+    cmd('prepare',{max:t.max,cats:tc,limit:t.limit,names:t.names});return}
   if(delAsk){delAsk='';render()}
   switch(b.id){
     case 'prepare':cmd('prepare',{max:P.max,cats:P.cats,limit:P.limit});break;
@@ -219,7 +222,7 @@ app.addEventListener('click',e=>{
       const i=document.getElementById('tplName'),inSetup=V.phase==='setup';
       const src=inSetup?{max:P.max,cats:P.cats,limit:P.limit}:{max:V.max,cats:V.cats,limit:V.limit};
       const names=V.players.map(p=>p.name);
-      const t={id:Date.now().toString(36),name:(i.value.trim()||names.slice(0,3).join(', ')||'Šablona '+(tpls().length+1)).slice(0,30),max:Math.max(src.max,names.length),cats:src.cats.slice(),limit:src.limit,names};
+      const t={id:Date.now().toString(36),name:(i.value.trim()||names.slice(0,3).join(', ')||'Šablona '+(tpls().length+1)).slice(0,30),max:Math.max(src.max,names.length),cats:src.cats.slice(),limit:src.limit,names,v3:1};
       ls('kdy-online-sablony',[t,...tpls()].slice(0,30));i.value='';
       const dd=document.getElementById('tplBox');if(dd)dd.open=false;
       alertBox('Šablona „'+t.name+'“ je uložená',true);render();break}
