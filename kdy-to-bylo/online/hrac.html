@@ -44,6 +44,7 @@ function lobby(){
 const foto=()=>V.img?`<img class="foto" src="${esc(V.img)}" alt="Fotka k otázce" referrerpolicy="no-referrer" onerror="this.remove()">`:'';
 const timer=()=>V.deadline?`<div class="timer" role="timer"><div class="tr"><div class="tbar" id="tbar"></div></div><span class="tnum" id="tnum"></span></div>`:'';
 function question(){
+  if(!V.go)return `${head()}${foto()}<div class="wait"><h2>Kolo ${V.round}</h2><p class="lead">Poslouchej otázku. Psát můžeš, až to hostitel povolí.</p><div class="dots" aria-hidden="true" style="justify-content:center"><i></i><i></i><i></i></div></div>`;
   if(V.guess!=null&&!editing)return `${head()}${timer()}${foto()}<div class="wait"><p class="ok">Tip odeslán ✓</p><div class="big">${fy(V.guess)}</div><p class="lead">Čekej na vyhodnocení.</p></div>
     <button class="ghost" id="change">Změnit tip</button>`;
   return `${head()}${timer()}
@@ -81,13 +82,13 @@ function setupWait(){
 }
 function render(force){
   if(!V)return;
-  const k=JSON.stringify([V.phase,V.round,V.guess,V.me?.name,V.me?.tot,V.names,V.full,V.board&&V.board.map(r=>[r.name,r.tot]),err,editing,!!V.deadline,V.img,V.free,V.void,V.text]);
+  const k=JSON.stringify([V.phase,V.go,V.round,V.guess,V.me?.name,V.me?.tot,V.names,V.full,V.board&&V.board.map(r=>[r.name,r.tot]),err,editing,!!V.deadline,V.img,V.free,V.void,V.text]);
   if(k===key&&!force){tick();return}
   key=k;
   const view=V.phase==='join'?join:{lobby,question,reveal,over,setup:setupWait}[V.phase]||setupWait;
   app.innerHTML=view();
   const f=document.getElementById('yr')||document.getElementById('nm');
-  if(f&&(V.phase==='join'||V.phase==='question'))f.focus({preventScroll:true});
+  if(f&&(V.phase==='join'||V.phase==='question'&&V.go))f.focus({preventScroll:true});
   tick();
 }
 function tick(){

@@ -76,7 +76,7 @@ public final class GameServer {
     private final Map<String, Last> last = new HashMap<>();
     private Long deadline;
     private String img, gid;
-    private boolean voided;
+    private boolean voided, go;
     private int dur;
     private final Map<String, Integer> w = new HashMap<>();
     private static final int[] WF = {1, 2, 3, 4, 6, 8, 12, 17, 25, 40};
@@ -153,7 +153,13 @@ public final class GameServer {
 
     private void ask() {
         card = draw(); round++; guesses.clear(); last.clear(); phase = "question"; img = null; voided = false;
-        cancelTimer();
+        // Hostitel nejdřív přečte otázku; hráči píšou a čas běží až po „Můžete psát“.
+        cancelTimer(); go = false; deadline = null;
+    }
+
+    private void go() {
+        if (!"question".equals(phase) || go) return;
+        go = true;
         deadline = limit > 0 ? System.currentTimeMillis() + limit * 1000L : null;
         dur = limit;
         if (limit > 0) timer = sched.schedule(() -> { synchronized (this) { reveal(); push(); } }, limit * 1000L + 300, TimeUnit.MILLISECONDS);
@@ -210,7 +216,7 @@ public final class GameServer {
 
     private synchronized Map<String, Object> hostView() {
         Map<String, Object> v = new LinkedHashMap<>();
-        v.put("role", "host"); v.put("phase", phase); v.put("max", max); v.put("cats", new ArrayList<>(cats));
+        v.put("role", "host"); v.put("phase", phase); v.put("go", go); v.put("max", max); v.put("cats", new ArrayList<>(cats));
         v.put("limit", limit); v.put("round", round); v.put("deadline", deadline); v.put("now", System.currentTimeMillis());
         v.put("w", new LinkedHashMap<>(w)); v.put("void", voided); v.put("dur", dur > 0 ? dur : limit);
         List<Object> ps = new ArrayList<>();
@@ -268,7 +274,7 @@ public final class GameServer {
             v.put("free", free);
             return v;
         }
-        v.put("phase", phase); v.put("round", round); v.put("deadline", deadline); v.put("now", System.currentTimeMillis());
+        v.put("phase", phase); v.put("go", go); v.put("round", round); v.put("deadline", deadline); v.put("now", System.currentTimeMillis());
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", me.id); m.put("name", me.name); m.put("tot", me.tot);
         v.put("me", m);
@@ -387,6 +393,7 @@ public final class GameServer {
             case "next": if ("reveal".equals(phase) || "lobby".equals(phase)) ask(); return null;
             case "reveal": reveal(); return null;
             case "skip": skip(); return null;
+            case "go": go(); return null;
             case "settings": {
                 if (b.get("cats") instanceof List) {
                     List<String> cs = new ArrayList<>();
@@ -645,7 +652,7 @@ public final class GameServer {
                     Player me = find(b.get("id") instanceof String ? (String) b.get("id") : null);
                     Object gv = b.get("g");
                     if (me == null) { code = 404; res = err("Nejsi ve hře"); }
-                    else if (!"question".equals(phase)) { code = 409; res = err("Teď se netipuje"); }
+                    else if (!"question".equals(phase) || !go) { code = 409; res = err("Počkej, až hostitel řekne, že můžete psát."); }
                     else if (!(gv instanceof Number) || Double.isNaN(((Number) gv).doubleValue()) || Math.abs(((Number) gv).doubleValue()) > 9999) { code = 400; res = err("Neplatný rok"); }
                     else {
                         guesses.put(me.id, (int) ((Number) gv).doubleValue());

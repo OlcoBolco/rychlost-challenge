@@ -163,10 +163,11 @@ function question(){
   return `<div class="bar"><span class="pill">Kolo ${V.round}</span><span class="pill">${n} / ${V.players.length} tipů</span></div>
   <div class="card pop"><span class="cat" style="background:${CAT[c.c]?.[1]||'#555'}">${esc(CAT[c.c]?.[0]||'')}</span><div class="ev">${esc(c.t)}</div></div>
   ${foto(' sm')}
-  <p class="muted center">Přečti otázku nahlas. Hráči zadávají rok ve svých telefonech.</p>
+  ${V.go?`<p class="muted center">Hráči teď zadávají rok ve svých telefonech.</p>
   ${timer()}
   ${plist(true)}
-  <button class="btn" id="reveal">Vyhodnotit${n<V.players.length?' hned':''}</button>
+  <button class="btn" id="reveal">Vyhodnotit${n<V.players.length?' hned':''}</button>`:`<p class="muted center">Přečti otázku nahlas. Hráči zatím nemůžou psát.${V.limit?` Čas (${V.limit} s) se spustí až tlačítkem.`:''}</p>
+  <button class="btn" id="go">Můžete psát${V.limit?' · spustit čas':''}</button>`}
   <button class="ghost" id="skip">Ukončit kolo bez bodů</button>
   ${midBox()}
   <details id="qrMore"><summary>QR kód pro další hráče</summary>${addrBox()}</details>`;
@@ -247,6 +248,7 @@ app.addEventListener('click',e=>{
     case 'start':cmd('start');break;
     case 'reveal':cmd('reveal');break;
     case 'skip':cmd('skip');break;
+    case 'go':cmd('go');break;
     case 'next':cmd('next');break;
     case 'end':cmd('end');break;
     case 'toSetup':case 'pause':cmd('setup');break;

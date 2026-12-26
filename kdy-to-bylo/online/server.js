@@ -62,7 +62,12 @@ function draw() {
 }
 function ask() {
   G.card = draw(); G.round++; G.guesses = {}; G.last = {}; G.phase = 'question'; G.img = null; G.void = false;
-  clearTimeout(timer);
+  // Hostitel nejdřív přečte otázku; hráči píšou a čas běží až po „Můžete psát“.
+  clearTimeout(timer); timer = null; G.go = false; G.deadline = null;
+}
+function go() {
+  if (G.phase !== 'question' || G.go) return;
+  G.go = true;
   G.deadline = G.limit ? Date.now() + G.limit * 1000 : null; G.dur = G.limit;
   if (G.limit) timer = setTimeout(() => { reveal(); push(); }, G.limit * 1000 + 300);
 }
@@ -91,7 +96,7 @@ const board = () => G.players.slice().sort((a, b) => b.tot - a.tot)
 function hostView() {
   const c = G.card != null ? CARDS[G.card] : null, open = G.phase === 'reveal' || G.phase === 'over';
   return {
-    role: 'host', phase: G.phase, max: G.max, cats: G.cats, w: G.w, void: G.void, limit: G.limit, dur: G.dur || G.limit, round: G.round, deadline: G.deadline, now: Date.now(),
+    role: 'host', phase: G.phase, go: !!G.go, max: G.max, cats: G.cats, w: G.w, void: G.void, limit: G.limit, dur: G.dur || G.limit, round: G.round, deadline: G.deadline, now: Date.now(),
     players: G.players.map(p => ({ id: p.id, name: p.name, tot: p.tot, answered: G.guesses[p.id] != null, online: p.conns > 0 })),
     card: c && { id: c.id, c: c.c, t: c.t, y: open ? c.y : null, e: open ? c.e : null }, img: G.img,
     board: open ? board() : null, port: PORT, addrs: lanAddrs(), total: CARDS.length,
@@ -106,7 +111,7 @@ function playerView(id) {
     free: G.phase !== 'setup' && G.phase !== 'over' ? G.players.filter(p => !p.conns).map(p => p.name) : [] };
   const open = G.phase === 'reveal' || G.phase === 'over';
   return {
-    role: 'player', phase: G.phase, round: G.round, deadline: G.deadline, now: Date.now(),
+    role: 'player', phase: G.phase, go: !!G.go, round: G.round, deadline: G.deadline, now: Date.now(),
     me: { id: me.id, name: me.name, tot: me.tot }, guess: G.guesses[id] ?? null,
     year: open && G.card != null ? CARDS[G.card].y : null, mine: open ? G.last[id] || null : null, void: open && G.void,
     // Po vyhodnocení vidí hráči i otázku a vysvětlivku.
@@ -211,6 +216,7 @@ const HOST = {
   next() { if (G.phase === 'reveal' || G.phase === 'lobby') ask(); },
   reveal() { reveal(); },
   skip() { skip(); },
+  go() { go(); },
   // Změna nastavení během hry: platí od další otázky.
   settings(b) {
     const cats = Array.isArray(b.cats) ? b.cats.filter(c => /^[a-z]$/.test(c) && CARDS.some(x => x.c === c)) : [];
@@ -267,7 +273,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/guess') {
       const me = G.players.find(x => x.id === b.id);
       if (!me) return json(res, 404, { error: 'Nejsi ve hře' });
-      if (G.phase !== 'question') return json(res, 409, { error: 'Teď se netipuje' });
+      if (G.phase !== 'question' || !G.go) return json(res, 409, { error: 'Počkej, až hostitel řekne, že můžete psát.' });
       const g = Math.trunc(+b.g);
       if (!Number.isFinite(g) || Math.abs(g) > 9999) return json(res, 400, { error: 'Neplatný rok' });
       G.guesses[me.id] = g;
