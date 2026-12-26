@@ -62,6 +62,17 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-of
 .chips button{min-height:44px;padding:0 14px;background:rgba(255,255,255,.1);color:#fff;font-weight:600;font-size:15px;border:2px solid transparent;display:inline-flex;align-items:center;gap:7px}
 .chips button.on{border-color:var(--sun);background:rgba(255,201,74,.14)}
 .chips svg{width:16px;height:16px}
+.gear{width:48px;padding:0;font-size:22px}
+.gearbox{background:#0f2238;border:2px solid var(--sun);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:12px;margin-bottom:14px}
+.gbar{display:flex;align-items:center;justify-content:space-between}.gbar b{font-size:18px}
+.wbox summary{cursor:pointer;color:#aebbd0;font-size:15px;padding:6px 0}
+.wlist{display:flex;flex-direction:column;gap:6px}
+.wrow{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.06);border-radius:12px;padding:6px 8px 6px 12px}
+.wrow span{flex:1;display:inline-flex;align-items:center;gap:7px;font-weight:600;min-width:0}
+.wrow svg{width:16px;height:16px;flex:none}
+.wrow b{min-width:3.6em;text-align:center}
+.wrow button{width:40px;min-height:40px;height:40px;padding:0;background:rgba(255,255,255,.12);color:#fff;font-size:20px;font-weight:700}
+.wrow button:disabled{opacity:.35}
 .sum{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
 .sum li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;background:rgba(255,255,255,.08);border-radius:14px;padding:10px 14px;font-size:15px}
 .sum small{color:#aebbd0;grid-column:1}
@@ -132,8 +143,10 @@ o:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><
 g:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4M12 14v4M8 21h8"/></svg>',
 z:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="10" r="2"/><circle cx="9.5" cy="5.5" r="2"/><circle cx="14.5" cy="5.5" r="2"/><circle cx="19" cy="10" r="2"/><path d="M12 12c-3 0-5 4-5 6s2 3 5 2c3 1 5 0 5-2s-2-6-5-6z"/></svg>',
 l:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></svg>',
-i:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>'};
-const CAT={s:['Svět','#2f6fd6'],c:['Česko','#d23b4f'],v:['Věda a vynálezy','#16946b'],k:['Umění a knihy','#9a5bd0'],p:['Příroda a Země','#3c8a35'],j:['Jídlo a pití','#d9731c'],d:['Doprava','#1c86a8'],h:['Hry a hračky','#cf3f79'],b:['Slavné stavby','#7d6a50'],m:['Hudba','#b8336a'],f:['Film','#5a6473'],o:['Vesmír','#4a3fb0'],g:['Sport','#c9541a'],z:['Zvířata','#6f8a1c'],l:['Zdraví a medicína','#c03a3a'],i:['Počítače a internet','#2b7d8f']};
+i:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
+x:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l5 7h-3l4 6h-3l4 6H5l4-6H6l4-6H7z"/></svg>',
+y:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M8 12L3 8v8zM16 12l5-4v8z"/></svg>'};
+const CAT={s:['Svět','#2f6fd6'],c:['Česko','#d23b4f'],v:['Věda a vynálezy','#16946b'],k:['Umění a knihy','#9a5bd0'],p:['Příroda a Země','#3c8a35'],j:['Jídlo a pití','#d9731c'],d:['Doprava','#1c86a8'],h:['Hry a hračky','#cf3f79'],b:['Slavné stavby','#7d6a50'],m:['Hudba','#b8336a'],f:['Film','#5a6473'],o:['Vesmír','#4a3fb0'],g:['Sport','#c9541a'],z:['Zvířata','#6f8a1c'],l:['Zdraví a medicína','#c03a3a'],i:['Počítače a internet','#2b7d8f'],x:['Svátky a tradice','#a8323e'],y:['Sladkosti a cukroví','#b35a8a']};
 const CARDS=D.map(([y,c,t,e],id)=>({id,y,c,t,e}));
 const app=document.getElementById('app');
 const esc=s=>String(s).replace(/[&<>"']/g,m=>'&#'+m.charCodeAt(0)+';');
@@ -141,7 +154,7 @@ const fy=y=>y<0?`${-y} př. n. l.`:String(y);
 const pts=d=>Math.round(100*Math.exp(-d/25));
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
 let rec={avg:0,streak:0};try{rec=JSON.parse(localStorage.getItem('kdy-rek'))||rec}catch(e){}
-const KEYS=['kind','deck','cur','log','n','tot','streak','top','bc','input','shown','last','endedAt','mp','deadline','cats','limit'];
+const KEYS=['kind','deck','cur','log','n','tot','streak','top','bc','input','shown','last','endedAt','mp','deadline','cats','limit','w','dur'];
 const pick=o=>JSON.parse(JSON.stringify(Object.fromEntries(KEYS.map(k=>[k,o[k]??null]))));
 const slot=id=>S.games.find(g=>g.id===id);
 const save=()=>{
@@ -173,12 +186,22 @@ let S;
 
 const catTag=c=>`<span class="cat" style="background:${CAT[c][1]}">${IC[c]}${CAT[c][0]}</span>`;
 
+// Šance témat: nejdřív se podle vah vylosuje téma, pak karta z něj, která ještě nebyla (každé téma má svůj balíček).
+const WF=[1,2,3,4,6,8,12,17,25,40];// stupeň 1–10 → váha
+const wLv=k=>Math.min(10,Math.max(1,(S.w&&S.w[k])||1)),wOf=k=>WF[wLv(k)-1];
+const pct=k=>{const t=S.cats.reduce((a,c)=>a+wOf(c),0);return Math.round(100*wOf(k)/t)};
 function draw(){
-  if(!S.deck.length)S.deck=shuffle(CARDS.filter(c=>S.cats.includes(c.c)).map(c=>c.id).filter(id=>id!==S.cur));
-  return S.deck.pop();
+  const cs=S.cats.filter(k=>CARDS.some(c=>c.c===k));if(!cs.length)cs.push(...Object.keys(CAT));
+  let r=Math.random()*cs.reduce((a,k)=>a+wOf(k),0),cat=cs[cs.length-1];
+  for(const k of cs){r-=wOf(k);if(r<0){cat=k;break}}
+  const has=()=>S.deck.some(id=>CARDS[id]&&CARDS[id].c===cat);
+  if(!has())S.deck=S.deck.concat(shuffle(CARDS.filter(c=>c.c===cat&&c.id!==S.cur).map(c=>c.id)));
+  if(!has())S.deck.push(...CARDS.filter(c=>c.c===cat).map(c=>c.id));
+  const pool=[];S.deck.forEach((id,i)=>{if(CARDS[id]&&CARDS[id].c===cat)pool.push(i)});
+  return S.deck.splice(pool[Math.random()*pool.length|0],1)[0];
 }
 const LIMITS=[0,15,30,60];
-const setDeadline=()=>{S.deadline=S.limit?Date.now()+S.limit*1000:null};
+const setDeadline=()=>{S.deadline=S.limit?Date.now()+S.limit*1000:null;S.dur=S.limit};
 const hr=n=>n+' '+(n<5?'hráči':'hráčů');
 let tick=null;
 function arm(){
@@ -188,7 +211,7 @@ function arm(){
   const upd=()=>{
     const left=S.deadline-Date.now(),bar=document.getElementById('tbar'),t=document.getElementById('tnum');
     if(left<=0){clearInterval(tick);tick=null;solo?submit(true):mSubmit(true);return}
-    if(bar){bar.style.width=Math.min(100,left/(S.limit*10))+'%';bar.classList.toggle('low',left<5000)}
+    if(bar){bar.style.width=Math.min(100,left/((S.dur||S.limit)*10))+'%';bar.classList.toggle('low',left<5000)}
     if(t)t.textContent=Math.ceil(left/1000)+' s';
   };
   upd();tick=setInterval(upd,200);
@@ -257,6 +280,21 @@ function onlineBox(){
     <li>Spusť aplikaci <b>Kdy to bylo?</b>, zvol <b>Online</b> a <b>Otevřít online hru</b>.</li></ol>
     <p class="muted">Hráči musí být ve stejné Wi-Fi, nebo připojení na hotspot z tvého telefonu. Aplikaci nech během hry otevřenou. Jde jen na Androidu, hráči ale můžou mít jakýkoli telefon.</p>`;
 }
+function gearBox(){
+  if(!S.gear)return '';
+  return `<div class="gearbox"><div class="gbar"><b>Nastavení hry</b><button class="ghost" id="gearOff">Hotovo</button></div>
+  <p class="muted">Změny platí od další karty.</p>
+  <div><p class="lbl">Čas na tip</p><div class="chips">${LIMITS.map(l=>`<button data-lim="${l}" class="${S.limit===l?'on':''}" aria-pressed="${S.limit===l}">${l?l+' s':'Bez limitu'}</button>`).join('')}</div></div>
+  <div><p class="lbl">Témata</p><div class="chips">${Object.keys(CAT).map(k=>`<button data-cat="${k}" class="${S.cats.includes(k)?'on':''}" aria-pressed="${S.cats.includes(k)}">${IC[k]}${CAT[k][0]}</button>`).join('')}</div></div>
+  ${wBox()}<button class="btn" id="gearOff2">Hotovo, hrát dál</button></div>`;
+}
+function wBox(){
+  if(S.cats.length<2)return '';
+  return `<details class="wbox" ${S.wOpen?'open':''}><summary data-wopen>Šance témat ${S.w&&Object.keys(S.w).length?'· upraveno':'· všechna stejně'}</summary>
+  <p class="muted" style="margin:8px 0">Kolik procent otázek bude z jakého tématu. Tlačítkem + zvýšíš šanci tématu.</p>
+  <div class="wlist">${S.cats.map(k=>`<div class="wrow"><span>${IC[k]}${CAT[k][0]}</span><button data-w="${k}:-1" aria-label="Menší šance: ${CAT[k][0]}" ${wLv(k)<=1?'disabled':''}>−</button><b>${pct(k)} %</b><button data-w="${k}:1" aria-label="Větší šance: ${CAT[k][0]}" ${wLv(k)>=10?'disabled':''}>+</button></div>`).join('')}</div>
+  ${S.w&&Object.keys(S.w).length?'<button class="ghost" data-wreset="1" style="margin-top:8px;width:100%">Všechna témata stejně</button>':''}</details>`;
+}
 function menu(){
   const ex=[CARDS[47],CARDS[65],CARDS[87]],multi=S.mode==='multi';
   const gs=S.games.slice().sort((a,b)=>b.upd-a.upd);
@@ -270,6 +308,7 @@ function menu(){
   ${S.mode==='online'?onlineBox():`
   <div><p class="lbl">Čas na tip</p><div class="chips">${LIMITS.map(l=>`<button data-lim="${l}" class="${S.limit===l?'on':''}" aria-pressed="${S.limit===l}">${l?l+' s':'Bez limitu'}</button>`).join('')}</div></div>
   <div><p class="lbl">Témata</p><div class="chips">${Object.keys(CAT).map(k=>`<button data-cat="${k}" class="${S.cats.includes(k)?'on':''}" aria-pressed="${S.cats.includes(k)}">${IC[k]}${CAT[k][0]}</button>`).join('')}</div></div>
+  ${wBox()}
   <button class="btn" id="${multi?'mgo':'go'}">${gs.length?'Začít novou hru':'Hrát'}</button>
   ${multi?'':recLine()}`}
   </div>`;
@@ -297,8 +336,8 @@ function play(){
   }
   return `<div class="bar"><button class="ghost" id="home" aria-label="Zpět do menu">✕</button>
     <span class="pill">Karta ${S.n+(S.shown?0:1)}</span>
-    <span class="pill">${S.tot} b.</span></div>
-  <div class="play"><div class="card pop${S.shown?' sm':''}">${catTag(c.c)}<div class="ev">${esc(c.t)}</div>${S.shown?'':'<div class="q">?</div>'}</div>${body}</div>`;
+    <span class="pill">${S.tot} b.</span><button class="ghost gear" id="gear" aria-label="Změnit nastavení hry" aria-expanded="${!!S.gear}">⚙</button></div>
+  ${gearBox()}<div class="play"><div class="card pop${S.shown?' sm':''}">${catTag(c.c)}<div class="ev">${esc(c.t)}</div>${S.shown?'':'<div class="q">?</div>'}</div>${body}</div>`;
 }
 function mplay(){
   const m=S.mp,c=CARDS[S.cur],n=m.names.length;
@@ -312,8 +351,8 @@ function mplay(){
       <button class="btn" id="mnext">Další karta</button><button class="ghost" id="mstop">Ukončit hru</button>`;
   }
   return `<div class="bar"><button class="ghost" id="home" aria-label="Zpět do menu">✕</button>
-    <span class="pill">Kolo ${m.round+(m.shown?0:1)}</span><span class="pill">${hr(n)}</span></div>
-  <div class="play"><div class="card pop${m.shown?' sm':''}">${catTag(c.c)}<div class="ev">${esc(c.t)}</div>${m.shown?'':'<div class="q">?</div>'}</div>${body}</div>`;
+    <span class="pill">Kolo ${m.round+(m.shown?0:1)}</span><span class="pill">${hr(n)}</span><button class="ghost gear" id="gear" aria-label="Změnit nastavení hry" aria-expanded="${!!S.gear}">⚙</button></div>
+  ${gearBox()}<div class="play"><div class="card pop${m.shown?' sm':''}">${catTag(c.c)}<div class="ev">${esc(c.t)}</div>${m.shown?'':'<div class="q">?</div>'}</div>${body}</div>`;
 }
 function end(){
   return `<div class="hero" style="justify-content:flex-start;gap:18px">
@@ -335,15 +374,18 @@ function mend(){
 function render(){
   const v=S.screen;
   app.innerHTML=v==='play'?play():v==='end'?end():v==='mplay'?mplay():v==='mend'?mend():menu();
-  if(v==='play'){const y=document.getElementById('yr');if(y)y.focus({preventScroll:true})}
-  if(v==='mplay'&&!S.mp.shown){const i=S.mp.g.findIndex(x=>!x.v),e=document.getElementById('g'+(i<0?0:i));if(e)e.focus({preventScroll:true})}
-  if(v!=='menu')scrollTo(0,0);
+  if(v==='play'&&!S.gear){const y=document.getElementById('yr');if(y)y.focus({preventScroll:true})}
+  if(v==='mplay'&&!S.mp.shown&&!S.gear){const i=S.mp.g.findIndex(x=>!x.v),e=document.getElementById('g'+(i<0?0:i));if(e)e.focus({preventScroll:true})}
+  if(v!=='menu'&&!S.gear)scrollTo(0,0);
   arm();
 }
 
 app.addEventListener('click',e=>{
+  const sm=e.target.closest('summary[data-wopen]');if(sm){e.preventDefault();S.wOpen=!S.wOpen;save();render();return}
   const b=e.target.closest('button');if(!b)return;
   const d=b.dataset;
+  if(d.w){const [k,v]=d.w.split(':');S.w={...(S.w||{})};const n=Math.min(10,Math.max(1,wLv(k)+ +v));if(n===1)delete S.w[k];else S.w[k]=n;save();render();return}
+  if(d.wreset){S.w={};save();render();return}
   if(d.cat){const k=d.cat,i=S.cats.indexOf(k);if(i>=0){if(S.cats.length>1)S.cats.splice(i,1)}else S.cats.push(k);S.deck=[];save();render();return}
   if(d.mode){S.mode=d.mode;save();render();return}
   if(d.np){S.np=Math.min(8,Math.max(2,S.np+ +d.np));save();render();return}
@@ -354,6 +396,9 @@ app.addEventListener('click',e=>{
   if(d.del){const id=+d.del;if(S.delAsk!==id){S.delAsk=id;render();return}S.games=S.games.filter(g=>g.id!==id);if(S.active===id)S.active=null;S.delAsk=null;save();render();return}
   if(S.delAsk){S.delAsk=null}
   const id=b.id;
+  if(id==='gear'){S.gear=!S.gear;render();if(S.gear)scrollTo(0,0);return}
+  if(id==='gearOff'||id==='gearOff2'){S.gear=false;render();return}
+  if(id==='go'||id==='mgo'||id==='home')S.gear=false;
   if(id==='go')newGame();
   else if(id==='stop'){S.endedAt=S.n;finish()}
   else if(id==='next')next();
@@ -386,9 +431,10 @@ addEventListener('keydown',e=>{
 function migCats(o){if(!o||!o.cats)return;const add=(a,b)=>{if(o.cats.some(k=>a.includes(k)))for(const k of b)if(!o.cats.includes(k))o.cats.push(k)};
   add('k',['m','f','g']);add('c',['g']);add('v',['o','l','i']);add('p',['z']);o.deck=[]}
 function start(d){if(!(d&&d.screen)){try{d=JSON.parse(localStorage.getItem('kdy-hra'))}catch(e){d=null}}
-  S=d&&d.screen&&d.cats?d:{screen:'menu',cats:Object.keys(CAT),catsV:3};
+  S=d&&d.screen&&d.cats?d:{screen:'menu',cats:Object.keys(CAT),catsV:4};
   if((S.catsV||1)<2){for(const k of ['p','j','d','h','b'])if(!S.cats.includes(k))S.cats.push(k);S.catsV=2;S.deck=[]}
   if(S.catsV<3){migCats(S);(S.games||[]).forEach(migCats);S.catsV=3}
+  if(S.catsV<4){const m=o=>{if(!o||!o.cats)return;if(o.cats.includes('j')&&!o.cats.includes('y'))o.cats.push('y');if(o.cats.length>=Object.keys(CAT).length-2&&!o.cats.includes('x'))o.cats.push('x');o.deck=[]};m(S);(S.games||[]).forEach(m);S.catsV=4}
   S.mode=S.mode||'solo';S.np=S.np||2;S.limit=S.limit||0;
   S.names=S.names||[];for(let i=0;i<8;i++)if(S.names[i]==null)S.names[i]=`Hráč ${i+1}`;
   if(!S.games){S.games=[];

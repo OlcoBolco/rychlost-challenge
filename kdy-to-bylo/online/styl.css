@@ -89,3 +89,14 @@ details summary{cursor:pointer;color:var(--mut);min-height:44px;display:flex;ali
 .slist .ghost{flex:0 0 auto;padding:8px 12px;min-height:0}
 .ghost.danger{background:#7a1a26;border-color:#7a1a26;color:#fff}
 .join-free{display:flex;flex-wrap:wrap;gap:8px}
+.void{margin-top:8px;color:var(--pink);font-weight:700}
+.qa{background:rgba(255,255,255,.07);border-radius:14px;padding:12px 14px}
+.qa b{display:block;font-size:17px}
+.qa p{margin:6px 0 0;color:var(--mut);font-size:15px;line-height:1.4}
+#wbox summary{cursor:pointer;color:var(--mut);font-size:15px;padding:6px 0}
+.wlist{display:flex;flex-direction:column;gap:6px}
+.wrow{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.06);border-radius:12px;padding:6px 8px 6px 12px}
+.wrow span{flex:1;font-weight:600;min-width:0}
+.wrow b{min-width:3.6em;text-align:center}
+.wrow button{width:40px;min-height:40px;height:40px;padding:0;background:rgba(255,255,255,.12);color:#fff;font-size:20px;font-weight:700}
+.wrow button:disabled{opacity:.35}

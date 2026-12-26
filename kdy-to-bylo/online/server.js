@@ -39,20 +39,31 @@ const newId = () => crypto.randomBytes(9).toString('base64url');
 // ---------- stav hry ----------
 let G;
 function reset() {
-  G = { phase: 'setup', max: 4, cats: ['s', 'c', 'v', 'k', 'p', 'j', 'd', 'h', 'b', 'm', 'f', 'o', 'g', 'z', 'l', 'i'], limit: 0,
+  G = { phase: 'setup', max: 4, cats: ['s', 'c', 'v', 'k', 'p', 'j', 'd', 'h', 'b', 'm', 'f', 'o', 'g', 'z', 'l', 'i', 'x', 'y'], limit: 0, w: {}, void: false,
     players: [], deck: [], card: null, round: 0, guesses: {}, last: {}, deadline: null, img: null, gid: newId() };
 }
 reset();
 let timer = null;
 
+// Šance témat: nejdřív se podle vah vylosuje téma, pak karta z něj, která ještě nebyla.
+const WF = [1, 2, 3, 4, 6, 8, 12, 17, 25, 40];
+const wOf = k => WF[Math.min(10, Math.max(1, (G.w && G.w[k]) || 1)) - 1];
+const cleanW = w => Object.fromEntries(Object.entries(w && typeof w === 'object' ? w : {})
+  .filter(([k, v]) => /^[a-z]$/.test(k) && Number.isInteger(v) && v >= 2 && v <= 10));
 function draw() {
-  if (!G.deck.length) G.deck = shuffle(CARDS.filter(c => G.cats.includes(c.c)).map(c => c.id).filter(id => id !== G.card));
-  return G.deck.pop();
+  const cs = G.cats.filter(k => CARDS.some(c => c.c === k)); if (!cs.length) cs.push(...new Set(CARDS.map(c => c.c)));
+  let r = Math.random() * cs.reduce((a, k) => a + wOf(k), 0), cat = cs[cs.length - 1];
+  for (const k of cs) { r -= wOf(k); if (r < 0) { cat = k; break } }
+  const has = () => G.deck.some(id => CARDS[id] && CARDS[id].c === cat);
+  if (!has()) G.deck = G.deck.concat(shuffle(CARDS.filter(c => c.c === cat && c.id !== G.card).map(c => c.id)));
+  if (!has()) G.deck.push(...CARDS.filter(c => c.c === cat).map(c => c.id));
+  const pool = []; G.deck.forEach((id, i) => { if (CARDS[id] && CARDS[id].c === cat) pool.push(i) });
+  return G.deck.splice(pool[crypto.randomInt(pool.length)], 1)[0];
 }
 function ask() {
-  G.card = draw(); G.round++; G.guesses = {}; G.last = {}; G.phase = 'question'; G.img = null;
+  G.card = draw(); G.round++; G.guesses = {}; G.last = {}; G.phase = 'question'; G.img = null; G.void = false;
   clearTimeout(timer);
-  G.deadline = G.limit ? Date.now() + G.limit * 1000 : null;
+  G.deadline = G.limit ? Date.now() + G.limit * 1000 : null; G.dur = G.limit;
   if (G.limit) timer = setTimeout(() => { reveal(); push(); }, G.limit * 1000 + 300);
 }
 function reveal() {
@@ -66,18 +77,26 @@ function reveal() {
   }
   G.phase = 'reveal'; G.deadline = null;
 }
+// Hostitel ukončí kolo bez bodů: tipy se ukážou, ale nikdo nic nezíská.
+function skip() {
+  if (G.phase !== 'question') return;
+  clearTimeout(timer); timer = null;
+  const y = CARDS[G.card].y;
+  for (const p of G.players) { const g = G.guesses[p.id]; G.last[p.id] = g == null ? { g: null, p: 0, d: null } : { g, d: Math.abs(g - y), p: 0 }; }
+  G.phase = 'reveal'; G.deadline = null; G.void = true;
+}
 const board = () => G.players.slice().sort((a, b) => b.tot - a.tot)
   .map(p => ({ id: p.id, name: p.name, tot: p.tot, last: G.last[p.id] || null }));
 
 function hostView() {
   const c = G.card != null ? CARDS[G.card] : null, open = G.phase === 'reveal' || G.phase === 'over';
   return {
-    role: 'host', phase: G.phase, max: G.max, cats: G.cats, limit: G.limit, round: G.round, deadline: G.deadline, now: Date.now(),
+    role: 'host', phase: G.phase, max: G.max, cats: G.cats, w: G.w, void: G.void, limit: G.limit, dur: G.dur || G.limit, round: G.round, deadline: G.deadline, now: Date.now(),
     players: G.players.map(p => ({ id: p.id, name: p.name, tot: p.tot, answered: G.guesses[p.id] != null, online: p.conns > 0 })),
     card: c && { id: c.id, c: c.c, t: c.t, y: open ? c.y : null, e: open ? c.e : null }, img: G.img,
     board: open ? board() : null, port: PORT, addrs: lanAddrs(), total: CARDS.length,
     // Vše potřebné k uložení rozehrané hry (hostitel si ji ukládá u sebe).
-    save: G.round ? { gid: G.gid, max: G.max, cats: G.cats, limit: G.limit, round: G.round, deck: G.deck,
+    save: G.round ? { gid: G.gid, max: G.max, cats: G.cats, w: G.w, limit: G.limit, round: G.round, deck: G.deck,
       players: G.players.map(p => ({ id: p.id, name: p.name, tot: p.tot })) } : null,
   };
 }
@@ -89,7 +108,9 @@ function playerView(id) {
   return {
     role: 'player', phase: G.phase, round: G.round, deadline: G.deadline, now: Date.now(),
     me: { id: me.id, name: me.name, tot: me.tot }, guess: G.guesses[id] ?? null,
-    year: open && G.card != null ? CARDS[G.card].y : null, mine: open ? G.last[id] || null : null,
+    year: open && G.card != null ? CARDS[G.card].y : null, mine: open ? G.last[id] || null : null, void: open && G.void,
+    // Po vyhodnocení vidí hráči i otázku a vysvětlivku.
+    text: open && G.card != null ? CARDS[G.card].t : null, expl: open && G.card != null ? CARDS[G.card].e || null : null,
     board: open ? board().map(({ name, tot, last, id: pid }) => ({ name, tot, last, me: pid === id })) : null,
     names: G.players.map(p => p.name), img: G.phase === 'question' || open ? G.img || null : null,
   };
@@ -151,6 +172,7 @@ const HOST = {
     const cats = Array.isArray(b.cats) ? b.cats.filter(c => /^[a-z]$/.test(c)) : [];
     if (cats.length) G.cats = cats;
     G.limit = [0, 15, 30, 60, 90].includes(+b.limit) ? +b.limit : 0;
+    G.w = cleanW(b.w);
     G.deck = []; G.card = null; G.round = 0; G.guesses = {}; G.last = {};
     if (b.keepPlayers) G.players.forEach(p => p.tot = 0); else G.players = [];
     // Jména ze šablony: místa čekají, až se hráč se stejným jménem připojí.
@@ -169,6 +191,7 @@ const HOST = {
     const cats = Array.isArray(s.cats) ? s.cats.filter(c => /^[a-z]$/.test(c)) : [];
     if (cats.length) G.cats = cats;
     G.limit = [0, 15, 30, 60, 90].includes(+s.limit) ? +s.limit : 0;
+    G.w = cleanW(s.w);
     G.round = Math.max(0, Math.trunc(+s.round) || 0);
     G.deck = Array.isArray(s.deck) ? s.deck.filter(i => Number.isInteger(i) && i >= 0 && i < CARDS.length) : [];
     if (typeof s.gid === 'string' && /^[\w-]{1,30}$/.test(s.gid)) G.gid = s.gid;
@@ -187,9 +210,17 @@ const HOST = {
   start() { if (G.players.length) ask(); },
   next() { if (G.phase === 'reveal' || G.phase === 'lobby') ask(); },
   reveal() { reveal(); },
+  skip() { skip(); },
+  // Změna nastavení během hry: platí od další otázky.
+  settings(b) {
+    const cats = Array.isArray(b.cats) ? b.cats.filter(c => /^[a-z]$/.test(c) && CARDS.some(x => x.c === c)) : [];
+    if (cats.length) G.cats = [...new Set(cats)];
+    if (b.w) G.w = cleanW(b.w);
+    if ([0, 15, 30, 60, 90].includes(+b.limit)) G.limit = +b.limit;
+  },
   end() { clearTimeout(timer); if (G.phase === 'question') reveal(); G.phase = 'over'; G.deadline = null; },
   setup() { clearTimeout(timer); G.phase = 'setup'; },
-  reset() { clearTimeout(timer); const keep = { max: G.max, cats: G.cats, limit: G.limit }; reset(); Object.assign(G, keep); },
+  reset() { clearTimeout(timer); const keep = { max: G.max, cats: G.cats, w: G.w, limit: G.limit }; reset(); Object.assign(G, keep); },
   kick(b) { G.players = G.players.filter(p => p.id !== b.id); delete G.guesses[b.id]; },
 };
 

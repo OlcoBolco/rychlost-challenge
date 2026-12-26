@@ -49,7 +49,7 @@ public final class GameServer {
         FILES.put("/udalosti.js", new String[]{"udalosti.js", "text/javascript"});
         FILES.put("/obrazky.js", new String[]{"obrazky.js", "text/javascript"});
     }
-    private static final List<String> ALL_CATS = Arrays.asList("s", "c", "v", "k", "p", "j", "d", "h", "b", "m", "f", "o", "g", "z", "l", "i");
+    private static final List<String> ALL_CATS = Arrays.asList("s", "c", "v", "k", "p", "j", "d", "h", "b", "m", "f", "o", "g", "z", "l", "i", "x", "y");
     private static final List<Integer> LIMITS = Arrays.asList(0, 15, 30, 60, 90);
 
     private final Assets assets;
@@ -76,6 +76,10 @@ public final class GameServer {
     private final Map<String, Last> last = new HashMap<>();
     private Long deadline;
     private String img, gid;
+    private boolean voided;
+    private int dur;
+    private final Map<String, Integer> w = new HashMap<>();
+    private static final int[] WF = {1, 2, 3, 4, 6, 8, 12, 17, 25, 40};
     private ScheduledFuture<?> timer;
 
     public GameServer(Assets assets) throws IOException {
@@ -103,27 +107,55 @@ public final class GameServer {
     private void reset() {
         phase = "setup"; max = 4; cats = new ArrayList<>(ALL_CATS); limit = 0;
         players.clear(); deck.clear(); card = null; round = 0; guesses.clear(); last.clear(); deadline = null;
-        img = null; gid = newId();
+        img = null; gid = newId(); voided = false; w.clear();
     }
 
     static int pts(int d) { return (int) Math.round(100 * Math.exp(-d / 25.0)); }
 
+    private int wOf(String k) { Integer v = w.get(k); return WF[Math.min(10, Math.max(1, v == null ? 1 : v)) - 1]; }
+
+    private boolean deckHas(String cat) {
+        for (int id : deck) if (cards.get(id)[0].equals(cat)) return true;
+        return false;
+    }
+
+    /** Šance témat: nejdřív se podle vah vylosuje téma, pak karta z něj, která ještě nebyla. */
     private int draw() {
-        if (deck.isEmpty()) {
-            for (int i = 0; i < cards.size(); i++)
-                if (cats.contains(cards.get(i)[0]) && (card == null || i != card)) deck.add(i);
-            if (deck.isEmpty()) for (int i = 0; i < cards.size(); i++) deck.add(i);
-            Collections.shuffle(deck, rnd);
+        List<String> cs = new ArrayList<>();
+        for (String k : cats) for (String[] c : cards) if (c[0].equals(k)) { cs.add(k); break; }
+        if (cs.isEmpty()) for (String[] c : cards) if (!cs.contains(c[0])) cs.add(c[0]);
+        int tot = 0; for (String k : cs) tot += wOf(k);
+        double r = rnd.nextDouble() * tot; String cat = cs.get(cs.size() - 1);
+        for (String k : cs) { r -= wOf(k); if (r < 0) { cat = k; break; } }
+        if (!deckHas(cat)) {
+            List<Integer> add = new ArrayList<>();
+            for (int i = 0; i < cards.size(); i++) if (cards.get(i)[0].equals(cat) && (card == null || i != card)) add.add(i);
+            Collections.shuffle(add, rnd); deck.addAll(add);
         }
-        return deck.remove(deck.size() - 1);
+        if (!deckHas(cat)) for (int i = 0; i < cards.size(); i++) if (cards.get(i)[0].equals(cat)) deck.add(i);
+        List<Integer> pool = new ArrayList<>();
+        for (int i = 0; i < deck.size(); i++) if (cards.get(deck.get(i))[0].equals(cat)) pool.add(i);
+        return deck.remove((int) pool.get(rnd.nextInt(pool.size())));
+    }
+
+    private void setW(Object o) {
+        w.clear();
+        if (o instanceof Map) for (Map.Entry<?, ?> e : ((Map<?, ?>) o).entrySet()) {
+            String k = String.valueOf(e.getKey());
+            if (k.matches("[a-z]") && e.getValue() instanceof Number) {
+                double d = ((Number) e.getValue()).doubleValue();
+                if (d == Math.floor(d) && d >= 2 && d <= 10) w.put(k, (int) d);
+            }
+        }
     }
 
     private void cancelTimer() { if (timer != null) { timer.cancel(false); timer = null; } }
 
     private void ask() {
-        card = draw(); round++; guesses.clear(); last.clear(); phase = "question"; img = null;
+        card = draw(); round++; guesses.clear(); last.clear(); phase = "question"; img = null; voided = false;
         cancelTimer();
         deadline = limit > 0 ? System.currentTimeMillis() + limit * 1000L : null;
+        dur = limit;
         if (limit > 0) timer = sched.schedule(() -> { synchronized (this) { reveal(); push(); } }, limit * 1000L + 300, TimeUnit.MILLISECONDS);
     }
 
@@ -139,6 +171,20 @@ public final class GameServer {
             last.put(p.id, r);
         }
         phase = "reveal"; deadline = null;
+    }
+
+    /** Hostitel ukončí kolo bez bodů: tipy se ukážou, ale nikdo nic nezíská. */
+    private void skip() {
+        if (!"question".equals(phase)) return;
+        cancelTimer();
+        int y = years.get(card)[0];
+        for (Player p : players) {
+            Integer g = guesses.get(p.id);
+            Last r = new Last();
+            if (g != null) { r.g = g; r.d = Math.abs(g - y); }
+            last.put(p.id, r);
+        }
+        phase = "reveal"; deadline = null; voided = true;
     }
 
     private Map<String, Object> lastMap(Last l) {
@@ -166,6 +212,7 @@ public final class GameServer {
         Map<String, Object> v = new LinkedHashMap<>();
         v.put("role", "host"); v.put("phase", phase); v.put("max", max); v.put("cats", new ArrayList<>(cats));
         v.put("limit", limit); v.put("round", round); v.put("deadline", deadline); v.put("now", System.currentTimeMillis());
+        v.put("w", new LinkedHashMap<>(w)); v.put("void", voided); v.put("dur", dur > 0 ? dur : limit);
         List<Object> ps = new ArrayList<>();
         for (Player p : players) {
             Map<String, Object> m = new LinkedHashMap<>();
@@ -198,7 +245,7 @@ public final class GameServer {
         v.put("total", cards.size());
         if (round > 0) {
             Map<String, Object> sv = new LinkedHashMap<>();
-            sv.put("gid", gid); sv.put("max", max); sv.put("cats", new ArrayList<>(cats)); sv.put("limit", limit);
+            sv.put("gid", gid); sv.put("max", max); sv.put("cats", new ArrayList<>(cats)); sv.put("w", new LinkedHashMap<>(w)); sv.put("limit", limit);
             sv.put("round", round); sv.put("deck", new ArrayList<>(deck));
             List<Object> sp = new ArrayList<>();
             for (Player p : players) { Map<String, Object> m = new LinkedHashMap<>(); m.put("id", p.id); m.put("name", p.name); m.put("tot", p.tot); sp.add(m); }
@@ -228,6 +275,10 @@ public final class GameServer {
         v.put("guess", guesses.get(id));
         v.put("year", open() && card != null ? years.get(card)[0] : null);
         v.put("mine", open() ? lastMap(last.get(id)) : null);
+        v.put("void", open() && voided);
+        // Po vyhodnocení vidí hráči i otázku a vysvětlivku.
+        v.put("text", open() && card != null ? cards.get(card)[1] : null);
+        v.put("expl", open() && card != null ? cards.get(card)[2] : null);
         if (open()) {
             List<Object> b = new ArrayList<>();
             for (Player p : sorted()) {
@@ -282,6 +333,7 @@ public final class GameServer {
                 if (!cs.isEmpty()) cats = cs;
                 int l = num(b.get("limit"), 0);
                 limit = LIMITS.contains(l) ? l : 0;
+                setW(b.get("w"));
                 deck.clear(); card = null; round = 0; guesses.clear(); last.clear();
                 if (Boolean.TRUE.equals(b.get("keepPlayers"))) { for (Player p : players) p.tot = 0; }
                 else players.clear();
@@ -305,6 +357,7 @@ public final class GameServer {
                 if (!cs.isEmpty()) cats = cs;
                 int l = num(s.get("limit"), 0);
                 limit = LIMITS.contains(l) ? l : 0;
+                setW(s.get("w"));
                 round = Math.max(0, num(s.get("round"), 0));
                 if (s.get("deck") instanceof List) for (Object o : (List<?>) s.get("deck")) {
                     int i = num(o, -1);
@@ -333,12 +386,26 @@ public final class GameServer {
             case "start": if (!players.isEmpty()) ask(); return null;
             case "next": if ("reveal".equals(phase) || "lobby".equals(phase)) ask(); return null;
             case "reveal": reveal(); return null;
+            case "skip": skip(); return null;
+            case "settings": {
+                if (b.get("cats") instanceof List) {
+                    List<String> cs = new ArrayList<>();
+                    for (Object o : (List<?>) b.get("cats")) {
+                        if (!(o instanceof String) || !((String) o).matches("[a-z]") || cs.contains(o)) continue;
+                        for (String[] c : cards) if (c[0].equals(o)) { cs.add((String) o); break; }
+                    }
+                    if (!cs.isEmpty()) cats = cs;
+                }
+                if (b.get("w") != null) setW(b.get("w"));
+                if (b.get("limit") instanceof Number && LIMITS.contains(num(b.get("limit"), -1))) limit = num(b.get("limit"), 0);
+                return null;
+            }
             case "end": cancelTimer(); if ("question".equals(phase)) reveal(); phase = "over"; deadline = null; return null;
             case "setup": cancelTimer(); phase = "setup"; return null;
             case "reset": {
                 cancelTimer();
-                int m = max, lm = limit; List<String> cs = cats;
-                reset(); max = m; limit = lm; cats = cs;
+                int m = max, lm = limit; List<String> cs = cats; Map<String, Integer> ww = new HashMap<>(w);
+                reset(); max = m; limit = lm; cats = cs; w.putAll(ww);
                 return null;
             }
             case "kick": {

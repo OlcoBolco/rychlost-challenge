@@ -64,7 +64,9 @@ function board(rows,round){
 function reveal(){
   const m=V.mine;
   return `${head()}${foto()}<div class="res pop"><p class="muted">Správně je</p><div class="yr">${fy(V.year)}</div>
-  <p class="lead" style="margin-top:6px">${!m||m.g==null?'Tentokrát bez tipu':`Tvůj tip ${fy(m.g)} · ${off(m.d)}`} <b style="color:var(--sun)">+${m?m.p:0}</b></p></div>
+  <p class="lead" style="margin-top:6px">${!m||m.g==null?'Tentokrát bez tipu':`Tvůj tip ${fy(m.g)} · ${off(m.d)}`} <b style="color:var(--sun)">+${m?m.p:0}</b></p>
+  ${V.void?'<p class="void">Hostitel ukončil kolo bez bodů</p>':''}</div>
+  ${V.text?`<div class="qa"><b>${esc(V.text)}</b>${V.expl?`<p>${esc(V.expl)}</p>`:''}</div>`:''}
   <h2>Žebříček po ${V.round}. kole</h2>${board(V.board,true)}
   <p class="muted center">Další otázka přijde od hostitele.</p>`;
 }
@@ -79,7 +81,7 @@ function setupWait(){
 }
 function render(force){
   if(!V)return;
-  const k=JSON.stringify([V.phase,V.round,V.guess,V.me?.name,V.me?.tot,V.names,V.full,V.board&&V.board.map(r=>[r.name,r.tot]),err,editing,!!V.deadline,V.img,V.free]);
+  const k=JSON.stringify([V.phase,V.round,V.guess,V.me?.name,V.me?.tot,V.names,V.full,V.board&&V.board.map(r=>[r.name,r.tot]),err,editing,!!V.deadline,V.img,V.free,V.void,V.text]);
   if(k===key&&!force){tick();return}
   key=k;
   const view=V.phase==='join'?join:{lobby,question,reveal,over,setup:setupWait}[V.phase]||setupWait;

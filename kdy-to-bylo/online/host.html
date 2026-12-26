@@ -14,7 +14,7 @@
 <script src="/qrcode.js"></script>
 <script>
 {
-const CAT={s:['Svět','#2f6fd6'],c:['Česko','#d23b4f'],v:['Věda a vynálezy','#16946b'],k:['Umění a knihy','#9a5bd0'],p:['Příroda a Země','#3c8a35'],j:['Jídlo a pití','#d9731c'],d:['Doprava','#1c86a8'],h:['Hry a hračky','#cf3f79'],b:['Slavné stavby','#7d6a50'],m:['Hudba','#b8336a'],f:['Film','#5a6473'],o:['Vesmír','#4a3fb0'],g:['Sport','#c9541a'],z:['Zvířata','#6f8a1c'],l:['Zdraví a medicína','#c03a3a'],i:['Počítače a internet','#2b7d8f']};
+const CAT={s:['Svět','#2f6fd6'],c:['Česko','#d23b4f'],v:['Věda a vynálezy','#16946b'],k:['Umění a knihy','#9a5bd0'],p:['Příroda a Země','#3c8a35'],j:['Jídlo a pití','#d9731c'],d:['Doprava','#1c86a8'],h:['Hry a hračky','#cf3f79'],b:['Slavné stavby','#7d6a50'],m:['Hudba','#b8336a'],f:['Film','#5a6473'],o:['Vesmír','#4a3fb0'],g:['Sport','#c9541a'],z:['Zvířata','#6f8a1c'],l:['Zdraví a medicína','#c03a3a'],i:['Počítače a internet','#2b7d8f'],x:['Svátky a tradice','#a8323e'],y:['Sladkosti a cukroví','#b35a8a']};
 const LIMITS=[0,15,30,60,90];
 const app=document.getElementById('app'),net=document.getElementById('net');
 const esc=s=>String(s??'').replace(/[&<>"']/g,m=>'&#'+m.charCodeAt(0)+';');
@@ -27,7 +27,28 @@ let V=null,skew=0,delAsk='';
 const P=Object.assign({max:4,cats:Object.keys(CAT),limit:0,ip:'',img:true},ls('kdy-online-nast')||{});
 const migCats=cats=>{const c=cats.slice(),add=(a,b)=>{if(c.some(k=>a.includes(k)))for(const k of b)if(!c.includes(k))c.push(k)};
   add('k',['m','f','g']);add('c',['g']);add('v',['o','l','i']);add('p',['z']);return c};
-if((P.catsV||0)<3){P.cats=migCats(P.cats);P.catsV=3;ls('kdy-online-nast',P)}
+if((P.catsV||0)<3){P.cats=migCats(P.cats);P.catsV=3}
+if(P.catsV<4){if(P.cats.includes('j')&&!P.cats.includes('y'))P.cats.push('y');if(P.cats.length>=Object.keys(CAT).length-2&&!P.cats.includes('x'))P.cats.push('x');P.catsV=4}
+P.w=P.w||{};ls('kdy-online-nast',P);
+const WF=[1,2,3,4,6,8,12,17,25,40],wLv=k=>Math.min(10,Math.max(1,P.w[k]||1)),wOf=k=>WF[wLv(k)-1];
+function midBox(){
+  const cats=V.cats||[],w=V.w||{};
+  return `<details id="midSet"><summary>⚙ Změnit nastavení hry</summary>
+  <p class="muted" style="margin:8px 0">Změny platí od další otázky.</p>
+  <p class="lbl">Čas na tip</p><div class="chips">${LIMITS.map(l=>`<button data-mlim="${l}" class="${V.limit===l?'on':''}" aria-pressed="${V.limit===l}">${l?l+' s':'Bez limitu'}</button>`).join('')}</div>
+  <p class="lbl" style="margin-top:12px">Témata</p><div class="chips">${Object.keys(CAT).map(k=>`<button data-mcat="${k}" class="${cats.includes(k)?'on':''}" aria-pressed="${cats.includes(k)}">${CAT[k][0]}</button>`).join('')}</div>
+  <div style="margin-top:8px">${wBoxFor(cats,w,'m','mwbox')}</div></details>`;
+}
+function wBox(){return wBoxFor(P.cats,P.w,'','wbox')}
+function wBoxFor(cats,w,pre,id){
+  const lv=k=>Math.min(10,Math.max(1,w[k]||1)),wf=k=>WF[lv(k)-1],tot=cats.reduce((a,c)=>a+wf(c),0),pct=k=>Math.round(100*wf(k)/tot);
+  if(cats.length<2)return '';
+  const mod=Object.keys(w).some(k=>cats.includes(k));
+  return `<details id="${id}"><summary>Šance témat ${mod?'· upraveno':'· všechna stejně'}</summary>
+  <p class="muted" style="margin:8px 0">Kolik procent otázek bude z jakého tématu. Tlačítkem + zvýšíš šanci tématu.</p>
+  <div class="wlist">${cats.map(k=>`<div class="wrow"><span>${esc(CAT[k][0])}</span><button data-${pre}w="${k}:-1" aria-label="Menší šance: ${esc(CAT[k][0])}" ${lv(k)<=1?'disabled':''}>−</button><b>${pct(k)} %</b><button data-${pre}w="${k}:1" aria-label="Větší šance: ${esc(CAT[k][0])}" ${lv(k)>=10?'disabled':''}>+</button></div>`).join('')}</div>
+  ${mod?`<button class="ghost" data-${pre}wreset="1" style="margin-top:8px;width:100%">Všechna témata stejně</button>`:''}</details>`;
+}
 const saveP=()=>ls('kdy-online-nast',P);
 const games=()=>ls('kdy-online-hry')||[],tpls=()=>ls('kdy-online-sablony')||[];
 const kola=n=>n+' '+(n===1?'kolo':n<5?'kola':'kol');
@@ -105,6 +126,7 @@ function setup(){
   <div><p class="lbl">Kolik hráčů</p><div class="step"><button data-max="-1" aria-label="Méně hráčů">−</button><span>${hr(P.max)}</span><button data-max="1" aria-label="Více hráčů">+</button></div></div>
   <div><p class="lbl">Čas na tip</p><div class="chips">${LIMITS.map(l=>`<button data-lim="${l}" class="${P.limit===l?'on':''}" aria-pressed="${P.limit===l}">${l?l+' s':'Bez limitu'}</button>`).join('')}</div></div>
   <div><p class="lbl">Témata</p><div class="chips">${Object.keys(CAT).map(k=>`<button data-cat="${k}" class="${P.cats.includes(k)?'on':''}" aria-pressed="${P.cats.includes(k)}">${CAT[k][0]}</button>`).join('')}</div></div>
+  ${wBox()}
   <div><p class="lbl">Fotky k otázkám</p><div class="chips"><button data-img="1" class="${P.img?'on':''}" aria-pressed="${P.img}">Ukazovat</button><button data-img="0" class="${P.img?'':'on'}" aria-pressed="${!P.img}">Bez fotek</button></div>
     <p class="muted" style="margin-top:6px">Hráči uvidí fotku z Wikipedie, ale ne text otázky. Telefony potřebují internet (data nebo Wi-Fi s internetem).</p></div>
   <button class="btn" id="prepare">Připravit hru</button>
@@ -145,6 +167,8 @@ function question(){
   ${timer()}
   ${plist(true)}
   <button class="btn" id="reveal">Vyhodnotit${n<V.players.length?' hned':''}</button>
+  <button class="ghost" id="skip">Ukončit kolo bez bodů</button>
+  ${midBox()}
   <details id="qrMore"><summary>QR kód pro další hráče</summary>${addrBox()}</details>`;
 }
 function board(rows,round){
@@ -157,11 +181,12 @@ function reveal(){
   return `<div class="bar"><span class="pill">Kolo ${V.round}</span><span class="pill">${hr(V.players.length)}</span></div>
   <div class="card"><span class="cat" style="background:${CAT[c.c]?.[1]||'#555'}">${esc(CAT[c.c]?.[0]||'')}</span><div class="ev" style="font-size:20px">${esc(c.t)}</div></div>
   ${foto(' sm')}
-  <div class="res pop"><p class="muted">Správně je</p><div class="yr">${fy(c.y)}</div></div>
+  <div class="res pop"><p class="muted">Správně je</p><div class="yr">${fy(c.y)}</div>${V.void?'<p class="void">Kolo ukončeno bez bodů</p>':''}</div>
   ${c.e?`<p class="why">${esc(c.e)}</p>`:''}
   <h2>Žebříček po ${V.round}. kole</h2>${board(V.board,true)}
   <button class="btn" id="next">Další otázka</button>
   <div class="row"><button class="ghost" id="pause">Přerušit (hra se uloží)</button><button class="ghost" id="end">Ukončit hru</button></div>
+  ${midBox()}
   <details id="qrMore"><summary>QR kód pro další hráče</summary>${addrBox()}</details>`;
 }
 function over(){
@@ -187,7 +212,7 @@ function tick(){
   const bar=document.getElementById('tbar'),t=document.getElementById('tnum');
   if(!bar||!V.deadline)return;
   const left=V.deadline-(Date.now()+skew);
-  bar.style.width=Math.max(0,Math.min(100,left/(V.limit*10)))+'%';bar.classList.toggle('low',left<5000);
+  bar.style.width=Math.max(0,Math.min(100,left/((V.dur||V.limit)*10)))+'%';bar.classList.toggle('low',left<5000);
   t.textContent=Math.max(0,Math.ceil(left/1000))+' s';
 }
 setInterval(tick,250);
@@ -199,6 +224,12 @@ app.addEventListener('click',e=>{
   if(d.cat){const i=P.cats.indexOf(d.cat);if(i>=0){if(P.cats.length>1)P.cats.splice(i,1)}else P.cats.push(d.cat);saveP();render();return}
   if(d.ip){P.ip=d.ip;saveP();render();return}
   if(d.kick){cmd('kick',{id:d.kick});return}
+  if(d.w){const [k,v]=d.w.split(':');const n=Math.min(10,Math.max(1,wLv(k)+ +v));if(n===1)delete P.w[k];else P.w[k]=n;saveP();render();return}
+  if(d.wreset){P.w={};saveP();render();return}
+  if(d.mlim!=null){cmd('settings',{limit:+d.mlim});return}
+  if(d.mcat){const c=V.cats.slice(),i=c.indexOf(d.mcat);if(i>=0){if(c.length>1)c.splice(i,1)}else c.push(d.mcat);cmd('settings',{cats:c});return}
+  if(d.mw){const [k,v]=d.mw.split(':'),w={...(V.w||{})};const n=Math.min(10,Math.max(1,(w[k]||1)+ +v));if(n===1)delete w[k];else w[k]=n;cmd('settings',{w});return}
+  if(d.mwreset){cmd('settings',{w:{}});return}
   if(d.img!=null){P.img=d.img==='1';saveP();render();return}
   if(d.ask){delAsk=d.ask;render();return}
   if(d.del){const [k,id]=d.del.split(':');
@@ -206,23 +237,24 @@ app.addEventListener('click',e=>{
     delAsk='';render();return}
   if(d.res){const g=games().find(x=>x.gid===d.res);if(g)cmd('restore',{snap:{...g,cats:g.v3?g.cats:migCats(g.cats||[])}});return}
   if(d.tpl){const t=tpls().find(x=>x.id===d.tpl);if(!t)return;
-    const tc=t.v3?t.cats.slice():migCats(t.cats);Object.assign(P,{max:t.max,cats:tc,limit:t.limit});saveP();
-    cmd('prepare',{max:t.max,cats:tc,limit:t.limit,names:t.names});return}
+    const tc=t.v3?t.cats.slice():migCats(t.cats);Object.assign(P,{max:t.max,cats:tc,w:{...(t.w||{})},limit:t.limit});saveP();
+    cmd('prepare',{max:t.max,cats:tc,w:t.w||{},limit:t.limit,names:t.names});return}
   if(delAsk){delAsk='';render()}
   switch(b.id){
-    case 'prepare':cmd('prepare',{max:P.max,cats:P.cats,limit:P.limit});break;
-    case 'prepareKeep':cmd('prepare',{max:P.max,cats:P.cats,limit:P.limit,keepPlayers:true});break;
-    case 'again':cmd('prepare',{max:V.max,cats:V.cats,limit:V.limit,keepPlayers:true}).then(()=>cmd('start'));break;
+    case 'prepare':cmd('prepare',{max:P.max,cats:P.cats,w:P.w,limit:P.limit});break;
+    case 'prepareKeep':cmd('prepare',{max:P.max,cats:P.cats,w:P.w,limit:P.limit,keepPlayers:true});break;
+    case 'again':cmd('prepare',{max:V.max,cats:V.cats,w:V.w,limit:V.limit,keepPlayers:true}).then(()=>cmd('start'));break;
     case 'start':cmd('start');break;
     case 'reveal':cmd('reveal');break;
+    case 'skip':cmd('skip');break;
     case 'next':cmd('next');break;
     case 'end':cmd('end');break;
     case 'toSetup':case 'pause':cmd('setup');break;
     case 'tplSave':{
       const i=document.getElementById('tplName'),inSetup=V.phase==='setup';
-      const src=inSetup?{max:P.max,cats:P.cats,limit:P.limit}:{max:V.max,cats:V.cats,limit:V.limit};
+      const src=inSetup?{max:P.max,cats:P.cats,w:P.w,limit:P.limit}:{max:V.max,cats:V.cats,w:V.w||{},limit:V.limit};
       const names=V.players.map(p=>p.name);
-      const t={id:Date.now().toString(36),name:(i.value.trim()||names.slice(0,3).join(', ')||'Šablona '+(tpls().length+1)).slice(0,30),max:Math.max(src.max,names.length),cats:src.cats.slice(),limit:src.limit,names,v3:1};
+      const t={id:Date.now().toString(36),name:(i.value.trim()||names.slice(0,3).join(', ')||'Šablona '+(tpls().length+1)).slice(0,30),max:Math.max(src.max,names.length),cats:src.cats.slice(),w:{...src.w},limit:src.limit,names,v3:1};
       ls('kdy-online-sablony',[t,...tpls()].slice(0,30));i.value='';
       const dd=document.getElementById('tplBox');if(dd)dd.open=false;
       alertBox('Šablona „'+t.name+'“ je uložená',true);render();break}
